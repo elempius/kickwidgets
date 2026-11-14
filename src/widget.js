@@ -52,6 +52,20 @@ export const widgetScript = `(() => {
     }
   }
   const durations = ${JSON.stringify(effectDurations)}, speeds = ${JSON.stringify(textSpeeds)}, delays = { cascade: 38, wave: 65, scatter: 35 };
+  const effects = ${JSON.stringify(effects)}, backgrounds = ${JSON.stringify(backgroundStyles)};
+  window.parseWidgetSettings = params => {
+    const color = params.get('color'), backgroundColor = params.get('bgcolor'), rate = Number(params.get('speed'));
+    return {
+      channel: params.get('channel') || '',
+      text: (params.has('text') ? params.get('text') : 'Subs: <subs_total>').slice(0, 120),
+      effect: effects.includes(params.get('effect')) ? params.get('effect') : 'shimmer',
+      background: backgrounds.includes(params.get('background')) ? params.get('background') : 'none',
+      color: /^[0-9a-f]{6}$/i.test(color || '') ? color : '39ff14',
+      backgroundColor: /^[0-9a-f]{6}$/i.test(backgroundColor || '') ? backgroundColor : '',
+      animateBackground: params.get('bgmotion') !== '0',
+      speed: speeds.includes(rate) ? rate : 1
+    };
+  };
   window.renderWidget = (text, effect, background = 'none', animateBackground = true, speed = 1) => {
     const rate = speeds.includes(Number(speed)) ? Number(speed) : 1;
     stage.dataset.backgroundMotion = animateBackground ? 'on' : 'off';

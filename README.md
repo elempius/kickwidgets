@@ -18,7 +18,9 @@ Animated text widgets for Kick streams. Add your own text, include live subscrip
 2. Write your text and choose an effect, colors, and an optional background.
 3. Copy the generated URL into a **Browser Source** in OBS. Adjust the source dimensions to fit.
 
-Create a separate URL for each text element. If you change a widget's settings, copy its new URL into OBS. Widget URLs contain your text and settings, so don't put secrets in them.
+Create a separate URL for each text element. To edit one later, open **Edit an existing widget** in the builder and paste its OBS URL. For subscription widgets, connect the same Kick channel first. After changing settings, copy the new URL into OBS.
+
+Widget URLs contain your text and settings, so don't put secrets in them.
 
 ## Subscription values
 

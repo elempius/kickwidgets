@@ -1,6 +1,6 @@
 import { connect, connectionError } from './connect.js';
 import { lastChannel, setupPage } from './setup.js';
-import { backgroundStyles, effects, textSpeeds, widgetArt, widgetCss, widgetScript } from './widget.js';
+import { widgetArt, widgetCss, widgetScript } from './widget.js';
 import { liveValuesScript } from './live-values.js';
 export { LiveUpdates } from './live.js';
 
@@ -163,8 +163,8 @@ const overlay = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KickWidgets</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>:root{--accent:#39ff14}*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;background:transparent}.stage{width:100%;height:100%;padding:8px}${widgetCss}</style></head><body><main class="stage" role="img">${widgetArt}</main><script>${widgetScript}${liveValuesScript}
-const params=new URLSearchParams(location.search),channel=params.get('channel')||'',color=params.get('color'),bgColor=params.get('bgcolor'),text=(params.has('text')?params.get('text'):'Subs: <subs_total>').slice(0,120),effect=${JSON.stringify(effects)}.includes(params.get('effect'))?params.get('effect'):'shimmer',background=${JSON.stringify(backgroundStyles)}.includes(params.get('background'))?params.get('background'):'none',animateBackground=params.get('bgmotion')!=='0',speed=${JSON.stringify(textSpeeds)}.includes(Number(params.get('speed')))?Number(params.get('speed')):1;
-if(/^[0-9a-f]{6}$/i.test(color||''))document.documentElement.style.setProperty('--accent','#'+color);if(/^[0-9a-f]{6}$/i.test(bgColor||''))document.documentElement.style.setProperty('--background-color','#'+bgColor);
+const settings=parseWidgetSettings(new URLSearchParams(location.search)),{channel,text,effect,background,animateBackground,speed}=settings;
+document.documentElement.style.setProperty('--accent','#'+settings.color);if(settings.backgroundColor)document.documentElement.style.setProperty('--background-color','#'+settings.backgroundColor);
 let values={'<subs_total>':'—','<subs_today>':'—','<subs_stream>':'—'};
 function show(){renderWidget(text.replace(/<subs_(?:total|today|stream)>/g,t=>values[t]),effect,background,animateBackground,speed)}
 const live=createLiveValues(next=>{values=next;show()});show();live.set(channel,/<subs_(?:total|today|stream)>/.test(text));
