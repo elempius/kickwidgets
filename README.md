@@ -1,0 +1,51 @@
+# KickWidgets
+
+Animated text widgets for Kick streams. Add your own text, include live subscription counts, and use the result as a transparent OBS Browser Source.
+
+**[Open the builder](https://kickwidgets.elempius.workers.dev/)**
+
+## Features
+
+- Live subscription counts and preview
+- Text effects with adjustable speed and color
+- Optional animated or static backgrounds with their own color
+- Shareable URLs for OBS Browser Sources
+- Reduced-motion support
+
+## Get started
+
+1. Open the [builder](https://kickwidgets.elempius.workers.dev/) and log in with Kick if you want subscription values. Plain text doesn't require a login.
+2. Write your text and choose an effect, colors, and an optional background.
+3. Copy the generated URL into a **Browser Source** in OBS. Adjust the source dimensions to fit.
+
+Create a separate URL for each text element. If you change a widget's settings, copy its new URL into OBS. Widget URLs contain your text and settings, so don't put secrets in them.
+
+## Subscription values
+
+Use these placeholders anywhere in your text:
+
+| Placeholder | Shows |
+| --- | --- |
+| `<subs_total>` | Active subscribers, including gifted subscriptions, as reported by Kick. |
+| `<subs_today>` | New subscriptions, renewals, and individual gifts received today. |
+| `<subs_stream>` | The same events received during the current stream. |
+
+For example: `Subs: <subs_total> · This stream: <subs_stream>`
+
+The preview shows live values for your connected channel. Today uses the browser or OBS computer's time zone; the stream count shows `Offline` when Kick reports the channel is offline. A dash (`—`) means a value is unavailable.
+
+Daily and stream counts start when the channel is connected. Events missed before connection or during an outage can't be reconstructed. Kick's active total may lag or differ from its dashboard.
+
+## Development and deployment
+
+KickWidgets runs on Cloudflare Workers, D1, and Durable Objects. Node.js **22.12 or newer** is required for Wrangler.
+
+```bash
+npm test
+```
+
+See the [deployment guide](docs/deployment.md) for local development, self-hosting, and GitHub Actions setup.
+
+## Data
+
+The service stores connected channel IDs, slugs and connection times, plus subscription event IDs, timestamps, and quantities. It does not store subscriber names or Kick user access or refresh tokens. Records remain until the service operator deletes them.

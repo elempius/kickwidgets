@@ -1,0 +1,16 @@
+name = "kickwidgets"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kickwidgets"
+database_id = "efcddcdf-ed83-4f4c-b880-db1151fb5f6f"
+
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "LiveUpdates"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveUpdates"]
