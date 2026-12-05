@@ -174,9 +174,9 @@ async function webhook(request, env) {
   return new Response('OK');
 }
 
-async function counts(env, slug, dayStart, includeLatest = false) {
+async function counts(env, slug, dayStart, includeLatest = false, selectedType = null) {
   const connection = await channelConnection(env, slug);
-  if (!connection?.ready) return { connected: false, active: null, today: null, stream: null, live: false, latest: null };
+  if (!connection?.ready) return { connected: false, active: null, today: null, stream: null, live: false, latest: null, selected: null };
   const channel = await kickChannel(env, slug);
   if (channel.broadcaster_user_id !== connection.broadcaster_id) throw new KickRequestError('channel', 'identity_mismatch');
   const active = Number.isInteger(channel.active_subscribers_count) ? channel.active_subscribers_count : null;
@@ -192,14 +192,19 @@ async function counts(env, slug, dayStart, includeLatest = false) {
       stream = result.total;
     } else console.warn({ event: 'count_value_unavailable', channel: slug, field: 'stream_start_time' });
   }
-  let latest = null;
-  if (includeLatest) {
+  let latest = null, selected = null;
+  if (includeLatest || selectedType) {
     try {
-      const response = await env.LIVE.getByName(String(connection.broadcaster_id)).fetch('https://live.internal/latest', { signal: timed() });
-      if (response.ok) latest = (await response.json()).latest || null;
+      const query = selectedType ? '?type=' + encodeURIComponent(selectedType) : '';
+      const response = await env.LIVE.getByName(String(connection.broadcaster_id)).fetch('https://live.internal/latest' + query, { signal: timed() });
+      if (response.ok) {
+        const body = await response.json();
+        latest = body.latest || null;
+        selected = body.selected || null;
+      }
     } catch { console.error({ event: 'latest_event_lookup_failed', channel: slug }); }
   }
-  return { connected: true, active, today, stream, live: !!channel.stream?.is_live, latest };
+  return { connected: true, active, today, stream, live: !!channel.stream?.is_live, latest, selected };
 }
 
 export default {
@@ -234,7 +239,9 @@ export default {
         const now = Date.now();
         const dayStart = url.searchParams.has('day_start') ? Number(url.searchParams.get('day_start')) : new Date(new Date(now).toISOString().slice(0, 10)).getTime();
         if (!Number.isSafeInteger(dayStart) || dayStart > now || dayStart < now - 26 * 60 * 60 * 1000) return json({ error: 'Invalid day start' }, 400);
-        try { return json(await counts(env, slug, dayStart, url.searchParams.get('latest') === '1')); }
+        const event = url.searchParams.get('event');
+        if (event && !['new', 'renewal', 'gifts', 'kicks'].includes(event)) return json({ error: 'Invalid event' }, 400);
+        try { return json(await counts(env, slug, dayStart, url.searchParams.get('latest') === '1', event)); }
         catch (error) {
           if (error instanceof KickRequestError && error.status === 401) tokenCache.delete(appKey(env));
           const detail = error instanceof KickRequestError ? { stage: error.stage, reason: error.reason, status: error.status } : { stage: 'internal', reason: 'unexpected', status: null };

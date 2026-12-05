@@ -94,7 +94,7 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.match(anonymous, /id="speed" type="range" min="0.5" max="2" step="0.25"/);
     assert.ok(anonymous.indexOf('id="color-field"') < anonymous.indexOf('id="background"'));
     assert.match(anonymous, /animation:brush-paint/);
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=other'), env)).json(), { connected: false, active: null, today: null, stream: null, live: false, latest: null });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=other'), env)).json(), { connected: false, active: null, today: null, stream: null, live: false, latest: null, selected: null });
     assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=bad%20name'), env)).status, 400);
     assert.equal((await worker.fetch(new Request('https://example.com/api/counts'), env)).status, 400);
     assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&day_start=0'), env)).status, 400);
@@ -168,20 +168,20 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.equal((await worker.fetch(new Request('https://example.com/api/live?channel=Streamer', { headers: { Upgrade: 'websocket' } }), env)).status, 200);
     assert.equal(upgrades[0].id, '123');
     await new Promise(resolve => setTimeout(resolve, 25));
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=Streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 5, live: true, latest: null });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=Streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 5, live: true, latest: null, selected: null });
     const fetchesAfterFirstCounts = tokenFetches;
     assert.ok(fetchesAfterFirstCounts >= 1);
     start = Date.now() + 1000; giftedCount = undefined;
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 0, live: true, latest: null });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 0, live: true, latest: null, selected: null });
     assert.equal(tokenFetches, fetchesAfterFirstCounts);
     activeCount = undefined;
     const warnings = [], originalWarn = console.warn;
     console.warn = entry => warnings.push(entry);
-    try { assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: null, today: 5, stream: 0, live: true, latest: null }); }
+    try { assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: null, today: 5, stream: 0, live: true, latest: null, selected: null }); }
     finally { console.warn = originalWarn; }
     assert.deepEqual(warnings, [{ event: 'count_value_unavailable', channel: 'streamer', field: 'active_subscribers_count' }]);
     activeCount = 12; live = false;
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: null, live: false, latest: null });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: null, live: false, latest: null, selected: null });
     const errors = [], originalError = console.error;
     console.error = entry => errors.push(entry);
     try {
@@ -592,12 +592,13 @@ test('live updates broadcast to connected widgets and cap connections', async ()
   assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.name, 'Alice');
   await stored.fetch(new Request('https://live.internal/notify', { method: 'POST', body: 'not json' }));
   assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.amount, 2);
-  storage.set('latest', { type: 'new', name: 'Bob', at: Date.now() - 25 * 60 * 60 * 1000 });
-  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest, null);
+  storage.set('latest:new', { type: 'new', name: 'Bob', at: Date.now() - 25 * 60 * 60 * 1000 });
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.name, 'Alice');
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest?type=new'))).json()).selected, null);
   await notify({ type: 'new', name: 'Carol', at: Date.now() });
   assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.name, 'Carol');
   await stored.alarm();
-  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest, null);
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.name, 'Carol');
 });
 
 test('builder uses the connected channel only for subscription values', async () => {
