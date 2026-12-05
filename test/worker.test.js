@@ -17,6 +17,8 @@ test('connects the owner and isolates verified events by channel', async () => {
       if (sql.startsWith('INSERT INTO connected_channels')) {
         const [id, slug, connected_at] = args;
         channels.set(id, { broadcaster_id: id, slug, connected_at: channels.get(id)?.connected_at ?? connected_at, ready: 0 });
+      } else if (sql.startsWith('DELETE FROM connected_channels')) {
+        for (const [key, value] of channels) if (value.slug === args[0] && key !== args[1]) channels.delete(key);
       } else if (sql.startsWith('UPDATE connected_channels')) channels.get(args[0]).ready = 1;
       else if (sql.startsWith('INSERT OR IGNORE INTO channel_subscription_events')) {
         const inserted = channels.has(args[1]) && !events.has(args[0]);
@@ -108,7 +110,10 @@ test('connects the owner and isolates verified events by channel', async () => {
     const unconfigured = await worker.fetch(new Request('https://example.com/auth/connect'), {});
     assert.equal(unconfigured.status, 302);
     assert.match(unconfigured.headers.get('Location'), /notice=unavailable/);
+    channels.set(999, { broadcaster_id: 999, slug: 'streamer', connected_at: 0, ready: 1 });
     const callback = await worker.fetch(new Request(`https://example.com/auth/callback?code=x&state=${state}`, { headers: { Cookie: cookie } }), env);
+    assert.equal(channels.has(999), false);
+    assert.equal(channels.get(123).slug, 'streamer');
     assert.equal(callback.status, 302);
     assert.match(callback.headers.get('Location'), /channel=streamer&color=ff4ca0&connected=1/);
     const lastChannelCookie = callback.headers.getSetCookie().find(value => value.startsWith('__Host-kick-last-channel='));

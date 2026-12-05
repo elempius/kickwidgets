@@ -48,6 +48,8 @@ export async function connect(request, env) {
   if (!channel?.broadcaster_user_id || !/^[a-z0-9_-]{1,25}$/i.test(channel.slug || '')) throw new Error('Kick did not return the authenticated channel');
   const slug = channel.slug.toLowerCase();
   const id = channel.broadcaster_user_id;
+  // A renamed channel leaves its old slug behind; free it for whoever holds it now.
+  await env.DB.prepare('DELETE FROM connected_channels WHERE slug = ? AND broadcaster_id != ?').bind(slug, id).run();
   await env.DB.prepare('INSERT INTO connected_channels (broadcaster_id, slug, connected_at) VALUES (?, ?, ?) ON CONFLICT(broadcaster_id) DO UPDATE SET slug = excluded.slug, ready = 0')
     .bind(id, slug, Date.now()).run();
   const current = await api(`https://api.kick.com/public/v1/events/subscriptions?broadcaster_user_id=${id}`, { headers });
