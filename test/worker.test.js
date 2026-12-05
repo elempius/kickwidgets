@@ -476,7 +476,7 @@ test('builder uses the connected channel only for subscription values', async ()
   const page = await (await worker.fetch(new Request('https://example.com/'), {})).text();
   const script = pageScript(page);
   const element = value => ({ value, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, setAttribute(name, value) { this[name] = value; } });
-  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#bump': { ...element(''), checked: false }, '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
+  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#bump': { ...element(''), checked: false }, '#preview-bump': element(''), '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
   elements['#color-field'] = { querySelectorAll: () => [] };
   elements['#bg-color-field'] = { querySelectorAll: () => [] };
   elements['#toast'].dataset = {};
@@ -487,7 +487,8 @@ test('builder uses the connected channel only for subscription values', async ()
   elements['#bg-color-marker'] = { style: {} };
   elements['#recent-list'] = { children: [], replaceChildren() { this.children = []; }, append(child) { this.children.push(child); } };
   const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0 };
-  const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
+  const bumped = new Set();
+  const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {}, classList: { add: name => bumped.add(name), remove: name => bumped.delete(name), contains: name => bumped.has(name) } };
   const rootStyle = { values: {}, setProperty(name, value) { this.values[name] = value; }, removeProperty(name) { delete this.values[name]; } };
   const timers = [];
   let previewCount = 42, previewSocket;
@@ -605,6 +606,9 @@ test('builder uses the connected channel only for subscription values', async ()
   elements['#bump'].checked = true;
   elements['#bump'].listeners.input();
   assert.equal(new URL(elements['#url'].value).searchParams.get('bump'), '1');
+  assert.equal(bumped.has('bump'), false);
+  elements['#preview-bump'].listeners.click();
+  assert.equal(bumped.has('bump'), true);
   elements['#bump'].checked = false;
   elements['#bump'].listeners.input();
   assert.equal(new URL(elements['#url'].value).searchParams.has('bump'), false);
