@@ -26,6 +26,7 @@ ${widgetCss}
 <div class="tokens" aria-label="Insert subscription value"><button class="action" type="button" data-token="&lt;subs_total&gt;">Active subscribers</button><button class="action" type="button" data-token="&lt;subs_today&gt;">Today</button><button class="action" type="button" data-token="&lt;subs_stream&gt;">This stream</button></div>
 <label for="effect">Text effect<select id="effect">${effects.map(effect => `<option value="${effect}">${effect === 'wave' ? 'Soft wave' : effect.replace(/^./, c => c.toUpperCase())}</option>`).join('')}</select></label>
 <label for="speed"><span class="speed-heading">Text animation speed <output id="speed-value" for="speed">1×</output></span><input id="speed" type="range" min="0.5" max="2" step="0.25" value="1" aria-valuetext="Normal speed"></label>
+<label class="checkbox"><input id="bump" type="checkbox">Bump when a count increases</label>
 ${colorField('', 'Text color', 'var(--accent)')}
 <label for="background">Background<select id="background"><option value="none">None</option><option value="brush">Brush stroke</option><option value="panel">Angled panel</option><option value="ink">Ink splatter</option></select></label>
 <div id="background-settings" class="background-settings" hidden><label class="checkbox"><input id="animate-background" type="checkbox" checked>Animate background</label>${colorField('bg-', 'Background color', 'var(--background-color,var(--accent))')}<p class="hint">Leave the hex field empty to match the text color.</p></div>

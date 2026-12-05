@@ -20,9 +20,11 @@
       color: /^[0-9a-f]{6}$/i.test(color || '') ? color : '39ff14',
       backgroundColor: /^[0-9a-f]{6}$/i.test(backgroundColor || '') ? backgroundColor : '',
       animateBackground: params.get('bgmotion') !== '0',
+      bump: params.get('bump') === '1',
       speed: speeds.includes(rate) ? rate : 1
     };
   };
+  window.formatValue = value => typeof value === 'number' ? value.toLocaleString('en-US') : value;
   window.renderWidget = (text, effect, background = 'none', animateBackground = true, speed = 1) => {
     const rate = speeds.includes(Number(speed)) ? Number(speed) : 1;
     stage.dataset.backgroundMotion = animateBackground ? 'on' : 'off';

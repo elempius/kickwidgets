@@ -8,6 +8,7 @@ Animated text widgets for Kick streams. Add your own text, include live subscrip
 
 - Live subscription counts and preview
 - Text effects with adjustable speed and color
+- Optional bump animation when a count increases
 - Optional animated or static backgrounds with their own color
 - Shareable URLs for OBS Browser Sources
 - Reduced-motion support
@@ -34,7 +35,7 @@ Use these placeholders anywhere in your text:
 
 For example: `Subs: <subs_total> · This stream: <subs_stream>`
 
-The preview shows live values for your connected channel. Today uses the browser or OBS computer's time zone; the stream count shows `Offline` when Kick reports the channel is offline. A dash (`—`) means a value is unavailable. During a brief failure, recent values may remain visible for up to 60 seconds and are marked **Stale**.
+Counts are shown with thousands separators, such as `1,234`. The preview shows live values for your connected channel. Today uses the browser or OBS computer's time zone; the stream count shows `Offline` when Kick reports the channel is offline. A dash (`—`) means a value is unavailable. During a brief failure, recent values may remain visible for up to 60 seconds and are marked **Stale**.
 
 Daily and stream counts start when the channel is connected. Events missed before connection or during an outage can't be reconstructed. Kick's active total may lag or differ from its dashboard.
 

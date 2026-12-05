@@ -32,3 +32,7 @@
 [data-effect=type-on] .sample{animation:type-on var(--text-duration,4.8s) steps(var(--steps,1),end) infinite}@keyframes type-on{0%,8%{clip-path:inset(0 100% 0 0)}55%,75%{clip-path:inset(0)}100%{clip-path:inset(0 100% 0 0)}}
 [data-background-motion=off] .widget-art,[data-background-motion=off] .widget-art *{animation:none!important}[data-background-motion=off] .panel-border{stroke-dasharray:none;opacity:.5}
 @media(prefers-reduced-motion:reduce){.stage *{animation:none!important}.panel-border{stroke-dasharray:none;opacity:.5}[data-effect=reveal] .sample{clip-path:none}[data-effect=cascade] .glyph,[data-effect=scatter] .glyph{opacity:1;filter:none;transform:none}}
+
+.stage.bump .widget{animation:bump .45s ease-out}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.06)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.stage.bump .widget{animation:none}}
