@@ -21,6 +21,7 @@
       backgroundColor: /^[0-9a-f]{6}$/i.test(backgroundColor || '') ? backgroundColor : '',
       animateBackground: params.get('bgmotion') !== '0',
       smallFirst: params.get('small') === '1',
+      bump: params.get('bump') !== '0',
       speed: speeds.includes(rate) ? rate : 1
     };
   };

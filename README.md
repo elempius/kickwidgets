@@ -8,7 +8,7 @@ Animated text widgets for Kick streams. Add your own text, include live subscrip
 
 - Live subscription counts and preview
 - Text effects with adjustable speed and color
-- A short bump animation when a count increases; preview it with the play icon
+- Bump animation when a shown count increases (on by default)
 - Optional animated or static backgrounds with their own color
 - Shareable URLs for OBS Browser Sources
 - Reduced-motion support
