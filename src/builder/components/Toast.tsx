@@ -1,3 +1,5 @@
+import { X } from 'lucide-preact';
+
 export interface ToastState {
   message: string;
   kind: 'info' | 'error';
@@ -16,7 +18,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastState | null; onDismis
     >
       <span id="toast-message">{toast.message}</span>
       <button id="toast-dismiss" type="button" aria-label="Dismiss notification" onClick={onDismiss}>
-        ×
+        <X size={14} aria-hidden="true" />
       </button>
     </div>
   );

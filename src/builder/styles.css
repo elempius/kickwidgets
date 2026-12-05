@@ -246,7 +246,9 @@ h2 {
 }
 button.action,
 a.action {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 10px 16px;
   border: 1px solid #303830;
   border-radius: 2px;
@@ -502,6 +504,8 @@ button.action:disabled:hover {
   border-left-color: #f18a80;
 }
 .toast button {
+  display: grid;
+  place-items: center;
   margin-left: auto;
   padding: 0;
   border: 0;
@@ -636,19 +640,25 @@ button.action:disabled:hover {
 }
 
 .bump-preview {
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex: none;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #7f8a7e;
+  padding: 4px 6px;
+  border: 1px solid #303830;
+  border-radius: 2px;
+  background: #101410;
+  color: #b8c2b7;
+  font:
+    500 0.7rem "Space Grotesk",
+    "Segoe UI",
+    sans-serif;
   cursor: pointer;
 }
 .bump-preview:hover,
 .bump-preview:active {
+  border-color: #536153;
+  background: #1c241c;
   color: #fff;
 }
 .bump-preview:focus-visible {

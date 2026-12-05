@@ -16,6 +16,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "lucide-preact": "^1.88.0",
     "preact": "^11.3.0"
   },
   "devDependencies": {

@@ -17,6 +17,6 @@ const formatValue = (value: string | number): string => (typeof value === 'numbe
 export const replaceTokens = (text: string, values: LiveValues): string =>
   text.replace(TOKEN_PATTERN, token => formatValue(values[token as LiveToken]));
 
-const usesCounts = (text: string): boolean => COUNT_TOKENS.some(token => text.includes(token));
+export const usesCounts = (text: string): boolean => COUNT_TOKENS.some(token => text.includes(token));
 export const usesLatest = (text: string): boolean => LAST_TOKENS.some(token => text.includes(token));
 export const usesLive = (text: string): boolean => usesCounts(text) || usesLatest(text);

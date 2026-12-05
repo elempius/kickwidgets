@@ -1,8 +1,9 @@
+import { ExternalLink, Play, RotateCw } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createLiveValues, type LiveDetails, type LiveState, type LiveSubscription } from '../browser/live-values';
 import { applyTheme, bumpWidget } from '../browser/render-widget';
 import { isChannelSlug, isHexColor, parseWidgetSettings } from '../shared/settings';
-import { emptyValues, usesLatest, usesLive, type LiveValues } from '../shared/tokens';
+import { emptyValues, usesCounts, usesLatest, usesLive, type LiveValues } from '../shared/tokens';
 import {
   BACKGROUNDS,
   EFFECTS,
@@ -306,6 +307,9 @@ export function App() {
                   </button>
                 ))}
               </fieldset>
+              {usesCounts(draft.text) && (
+                <p class="hint">Counts start when the channel is connected. Today uses this computer's time zone.</p>
+              )}
             </>
           )}
 
@@ -464,9 +468,8 @@ export function App() {
                       if (stage.current) bumpWidget(stage.current);
                     }}
                   >
-                    <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M8 5v14l11-7z" fill="currentColor" />
-                    </svg>
+                    <Play size={11} aria-hidden="true" />
+                    Bump
                   </button>
                 )}
                 <fieldset class="preview-backdrop" aria-label="Preview background">
@@ -511,18 +514,11 @@ export function App() {
             </button>
             {url ? (
               <a class="action" href={url} target="_blank" rel="noreferrer">
+                <ExternalLink size={14} aria-hidden="true" />
                 Open preview
               </a>
             ) : null}
           </div>
-          {url ? (
-            <p class="hint">
-              {tab === 'event'
-                ? 'The event widget shows the latest subscription or Kicks gift for its channel; each new event replaces the previous one.'
-                : 'Log in with Kick to use subscription values. Today means the calendar day on your OBS computer. Counts start when the channel is connected.'}
-            </p>
-          ) : null}
-
           <section id="recent-widgets" class="recent-widgets" hidden={!recent.length}>
             <h3>Recent widgets</h3>
             <ul id="recent-list">
@@ -622,19 +618,7 @@ function AccountControls({
         onClick={onConnect}
       >
         <span class="visually-hidden">Reconnect Kick channel</span>
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M20 11a8 8 0 0 0-14-5L4 8m0-4v4h4M4 13a8 8 0 0 0 14 5l2-2m0 4v-4h-4" />
-        </svg>
+        <RotateCw size={18} aria-hidden="true" />
       </a>
     </div>
   );
