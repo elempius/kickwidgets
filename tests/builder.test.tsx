@@ -130,6 +130,8 @@ it('builds plain text URLs and keeps recent widgets', async () => {
 
 it('keeps the text and event widgets fully separate', async () => {
   await mount({ channel: 'streamer' });
+  expect(screen.getByText('What do the subscription values mean?')).toBeTruthy();
+  expect(screen.queryByText('Can I change the wording or language?')).toBeNull();
   type('Hello');
   select('Text effect', 'pulse');
   select('Background', 'panel');
@@ -142,6 +144,8 @@ it('keeps the text and event widgets fully separate', async () => {
   expect(url().searchParams.get('kind')).toBe('event');
   expect(url().searchParams.has('text')).toBe(false);
   expect(url().searchParams.get('channel')).toBe('streamer');
+  expect(screen.queryByText('What do the subscription values mean?')).toBeNull();
+  expect(screen.getByText('Can I change the wording or language?')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('tab', { name: 'Text' }));
   expect(text().value).toBe('Hello');

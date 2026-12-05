@@ -497,7 +497,7 @@ export function App() {
         </button>
       </section>
 
-      <Faq />
+      <Faq kind={tab} />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </main>
   );
