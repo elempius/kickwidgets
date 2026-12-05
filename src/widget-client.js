@@ -36,13 +36,20 @@
     const chars = segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
     if (['cascade', 'wave', 'scatter'].includes(effect)) {
       sample.replaceChildren();
-      chars.forEach((char, i) => {
-        const glyph = document.createElement('span');
-        glyph.className = 'glyph';
-        glyph.style.setProperty('--i', i);
-        glyph.textContent = char;
-        sample.append(glyph);
-      });
+      let i = 0;
+      for (const line of text.split('\n')) {
+        const row = document.createElement('span');
+        row.className = 'line';
+        const lineChars = segmenter ? Array.from(segmenter.segment(line), part => part.segment) : Array.from(line);
+        for (const char of lineChars) {
+          const glyph = document.createElement('span');
+          glyph.className = 'glyph';
+          glyph.style.setProperty('--i', i++);
+          glyph.textContent = char;
+          row.append(glyph);
+        }
+        sample.append(row);
+      }
     } else {
       sample.textContent = text;
       sample.style.setProperty('--steps', Math.max(1, chars.length));

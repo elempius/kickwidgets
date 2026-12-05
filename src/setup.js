@@ -22,7 +22,7 @@ ${widgetCss}
 </style></head><body><main><header class="page-header"><h1>KickWidgets</h1><!--account-controls--></header><p>Create an animated text widget. Add subscription values using the buttons, then copy its URL into an OBS Browser Source.</p>
 <details class="import-widget"><summary>Edit an existing widget</summary><label for="existing-url">Existing OBS Browser Source URL<input id="existing-url" type="url" maxlength="2048" placeholder="https://…/overlay?…" autocomplete="off" spellcheck="false"></label><button id="load-widget" class="action" type="button">Load widget</button></details>
 <input id="channel" type="hidden" value="<!--prefill-channel-->">
-<label for="text">Widget text<input id="text" value="Subs: &lt;subs_total&gt;" maxlength="120" autocomplete="off" spellcheck="false"></label>
+<label for="text">Widget text<textarea id="text" maxlength="120" rows="2" spellcheck="false">Subs: &lt;subs_total&gt;</textarea></label>
 <div class="tokens" aria-label="Insert subscription value"><button class="action" type="button" data-token="&lt;subs_total&gt;">Active subscribers</button><button class="action" type="button" data-token="&lt;subs_today&gt;">Today</button><button class="action" type="button" data-token="&lt;subs_stream&gt;">This stream</button></div>
 <label for="effect">Text effect<select id="effect">${effects.map(effect => `<option value="${effect}">${effect === 'wave' ? 'Soft wave' : effect.replace(/^./, c => c.toUpperCase())}</option>`).join('')}</select></label>
 <label for="speed"><span class="speed-heading">Text animation speed <output id="speed-value" for="speed">1×</output></span><input id="speed" type="range" min="0.5" max="2" step="0.25" value="1" aria-valuetext="Normal speed"></label>

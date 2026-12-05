@@ -310,6 +310,25 @@ test('overlay marks stale only when the displayed value is stale', async () => {
   assert.equal(indicator.hidden, true);
 });
 
+test('renders stacked text one block per line', async () => {
+  const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
+  const script = pageScript(page);
+  for (const [effect, expected] of [['wave', 2], ['shimmer', null]]) {
+    const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, children: [], textContent: '', replaceChildren() { this.children = []; }, append(child) { this.children.push(child); } };
+    const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {} };
+    const context = { URL, URLSearchParams, Intl, Date, location: { search: `?text=${encodeURIComponent('SUBS\n12')}&effect=${effect}` }, addEventListener() {}, document: { querySelector: selector => selector === '.stage' ? stage : { hidden: true }, createElement: () => ({ style: { setProperty() {} }, children: [], append(child) { this.children.push(child); } }), fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
+    context.window = context;
+    vm.runInNewContext(script, context);
+    if (expected === null) {
+      assert.equal(sample.textContent, 'SUBS\n12');
+    } else {
+      assert.equal(sample.children.length, expected);
+      assert.equal(sample.children[0].children.length, 4);
+      assert.equal(sample.children[1].children.length, 2);
+    }
+  }
+});
+
 test('overlay defaults to no background and rejects unknown styles', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
   const script = pageScript(page);
@@ -333,7 +352,7 @@ test('text speed scales both animation duration and glyph delay', async () => {
     const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, replaceChildren() {}, append() {} };
     const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
     const indicator = { hidden: true };
-    const context = { URL, URLSearchParams, Intl, Date, location: { search: `?text=Hello&effect=wave&speed=${rate}` }, addEventListener() {}, document: { querySelector: selector => selector === '.stage' ? stage : indicator, createElement: () => ({ style: { setProperty() {} } }), fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
+    const context = { URL, URLSearchParams, Intl, Date, location: { search: `?text=Hello&effect=wave&speed=${rate}` }, addEventListener() {}, document: { querySelector: selector => selector === '.stage' ? stage : indicator, createElement: () => ({ style: { setProperty() {} }, children: [], append(child) { this.children.push(child); } }), fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
     context.window = context;
     vm.runInNewContext(script, context);
     assert.equal(parseFloat(stage.style.values['--text-duration']), 1.6 / rate);
@@ -491,6 +510,11 @@ test('builder uses the connected channel only for subscription values', async ()
   elements['#text'].listeners.input();
   elements['#recent-list'].children[0].children[0].listeners.click();
   assert.equal(elements['#text'].value, 'Hello');
+  elements['#text'].value = 'SUBS\n12';
+  elements['#text'].listeners.input();
+  assert.equal(new URL(elements['#url'].value).searchParams.get('text'), 'SUBS\n12');
+  await elements['#copy'].listeners.click();
+  assert.equal(elements['#recent-list'].children[0].children[0].textContent, 'SUBS · 12');
   for (let i = 0; i < 10; i++) {
     elements['#text'].value = 'Widget ' + i;
     elements['#text'].listeners.input();
