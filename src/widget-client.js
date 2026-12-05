@@ -20,41 +20,48 @@
       color: /^[0-9a-f]{6}$/i.test(color || '') ? color : '39ff14',
       backgroundColor: /^[0-9a-f]{6}$/i.test(backgroundColor || '') ? backgroundColor : '',
       animateBackground: params.get('bgmotion') !== '0',
+      smallFirst: params.get('small') === '1',
       speed: speeds.includes(rate) ? rate : 1
     };
   };
   window.formatValue = value => typeof value === 'number' ? value.toLocaleString('en-US') : value;
-  window.renderWidget = (text, effect, background = 'none', animateBackground = true, speed = 1) => {
-    const rate = speeds.includes(Number(speed)) ? Number(speed) : 1;
+  window.renderWidget = (text, effect, background = 'none', animateBackground = true, speed = 1, smallFirst = false) => {
+    const rate = speeds.includes(Number(speed)) ? Number(speed) : 1, small = smallFirst ? 'on' : 'off';
+    const layoutChanged = stage.dataset.smallFirst !== small;
     stage.dataset.backgroundMotion = animateBackground ? 'on' : 'off';
+    stage.dataset.smallFirst = small;
     stage.style.setProperty('--text-duration', ((durations[effect] || durations.shimmer) / rate) + 's');
     stage.style.setProperty('--glyph-delay', ((delays[effect] || 0) / rate) + 'ms');
-    if (stage.dataset.effect === effect && stage.dataset.background === background && sample.dataset.text === text) return;
+    if (!layoutChanged && stage.dataset.effect === effect && stage.dataset.background === background && sample.dataset.text === text) return;
     stage.dataset.effect = effect;
     stage.dataset.background = background;
     sample.dataset.text = text;
     stage.setAttribute('aria-label', text || 'Empty text');
     const chars = segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
-    if (['cascade', 'wave', 'scatter'].includes(effect)) {
+    if (['cascade', 'wave', 'scatter'].includes(effect) || smallFirst) {
       sample.replaceChildren();
       let i = 0;
       for (const line of text.split('\n')) {
         const row = document.createElement('span');
         row.className = 'line';
-        const lineChars = segmenter ? Array.from(segmenter.segment(line), part => part.segment) : Array.from(line);
-        for (const char of lineChars) {
-          const glyph = document.createElement('span');
-          glyph.className = 'glyph';
-          glyph.style.setProperty('--i', i++);
-          glyph.textContent = char;
-          row.append(glyph);
+        if (['cascade', 'wave', 'scatter'].includes(effect)) {
+          const lineChars = segmenter ? Array.from(segmenter.segment(line), part => part.segment) : Array.from(line);
+          for (const char of lineChars) {
+            const glyph = document.createElement('span');
+            glyph.className = 'glyph';
+            glyph.style.setProperty('--i', i++);
+            glyph.textContent = char;
+            row.append(glyph);
+          }
+        } else {
+          row.textContent = line || '\u00a0';
         }
         sample.append(row);
       }
     } else {
       sample.textContent = text;
-      sample.style.setProperty('--steps', Math.max(1, chars.length));
     }
+    sample.style.setProperty('--steps', Math.max(1, chars.length));
     fit();
   };
   window.addEventListener('resize', fit);

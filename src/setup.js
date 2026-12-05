@@ -27,6 +27,7 @@ ${widgetCss}
 <label for="effect">Text effect<select id="effect">${effects.map(effect => `<option value="${effect}">${effect === 'wave' ? 'Soft wave' : effect.replace(/^./, c => c.toUpperCase())}</option>`).join('')}</select></label>
 <label for="speed"><span class="speed-heading">Text animation speed <output id="speed-value" for="speed">1×</output></span><input id="speed" type="range" min="0.5" max="2" step="0.25" value="1" aria-valuetext="Normal speed"></label>
 ${colorField('', 'Text color', 'var(--accent)')}
+<label class="checkbox"><input id="small-first" type="checkbox">Small first line</label>
 <label for="background">Background<select id="background"><option value="none">None</option><option value="brush">Brush stroke</option><option value="panel">Angled panel</option><option value="ink">Ink splatter</option></select></label>
 <div id="background-settings" class="background-settings" hidden><label class="checkbox"><input id="animate-background" type="checkbox" checked>Animate background</label>${colorField('bg-', 'Background color', 'var(--background-color,var(--accent))')}<p class="hint">Leave the hex field empty to match the text color.</p></div>
 <article><h2>Preview <button id="preview-bump" class="bump-preview" type="button" aria-label="Preview bump" title="Preview bump"><svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button></h2><div class="stage" role="img">${widgetArt}</div><p id="preview-status" class="hint" role="status" hidden></p></article>
