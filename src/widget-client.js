@@ -20,7 +20,6 @@
       color: /^[0-9a-f]{6}$/i.test(color || '') ? color : '39ff14',
       backgroundColor: /^[0-9a-f]{6}$/i.test(backgroundColor || '') ? backgroundColor : '',
       animateBackground: params.get('bgmotion') !== '0',
-      bump: params.get('bump') !== '0',
       speed: speeds.includes(rate) ? rate : 1
     };
   };
