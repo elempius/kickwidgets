@@ -35,7 +35,7 @@ Use these placeholders anywhere in your text:
 | `<subs_today>`  | New subscriptions, renewals, and individual gifts received today.        |
 | `<subs_stream>` | The same events received during the current stream.                      |
 
-The **Latest event** widget is one per channel. It shows the latest new subscription, renewal, gifted subs, or Kicks gift. When a new event arrives, the previous message burns away to reveal the new one. Its wording is set per event type under **Event wording**; each field accepts `{name}`, `{amount}`, and `{months}`. Blank uses the English default, for example `{name} regaló {amount} subs`. Plural wording is literal — use `{amount} sub(s)` if you want to avoid picking one form.
+The **Latest event** widget is one per channel. It shows the latest new subscription, renewal, gifted subs, or Kicks gift. Kicks gifts below 100 are ignored. When a new event arrives, the previous message burns away to reveal the new one. Its wording is set per event type under **Event wording**; each field accepts `{name}`, `{amount}`, and `{months}`. Blank uses the English default, for example `{name} regaló {amount} subs`. Plural wording is literal — use `{amount} sub(s)` if you want to avoid picking one form.
 
 Text and event widgets are independent: their text, settings, and URLs don't affect each other. Older URLs that use `<last_event>`, `<last_name>`, `<last_amount>`, or `<last_months>` still render, but the builder no longer offers those placeholders.
 

@@ -304,6 +304,30 @@ it('connects the owner and isolates verified events by channel', async () => {
     expect(notificationBodies.at(-1)).toMatchObject({ type: 'kicks', name: 'Alice', amount: 500 });
     expect(Number.isFinite(notificationBodies.at(-1)!.at)).toBe(true);
 
+    const beforeSmallKicks = notificationBodies.length;
+    expect(
+      (
+        await send('11', 'kicks.gifted', {
+          broadcaster: { user_id: 123 },
+          sender: { username: 'Alice' },
+          gift: { amount: 99 },
+          created_at: new Date().toISOString(),
+        })
+      ).status,
+    ).toBe(200);
+    expect(notificationBodies.length).toBe(beforeSmallKicks);
+    expect(
+      (
+        await send('12', 'kicks.gifted', {
+          broadcaster: { user_id: 123 },
+          sender: { username: 'Alice' },
+          gift: { amount: 100 },
+          created_at: new Date().toISOString(),
+        })
+      ).status,
+    ).toBe(200);
+    expect(notificationBodies.at(-1)).toMatchObject({ type: 'kicks', amount: 100 });
+
     expect((await worker.fetch(new Request('https://example.com/api/live?channel=streamer'), env)).status).toBe(426);
     expect(
       (await worker.fetch(new Request('https://example.com/api/live?channel=unknown', { headers: { Upgrade: 'websocket' } }), env)).status,

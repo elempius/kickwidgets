@@ -14,6 +14,8 @@ interface WebhookPayload {
   created_at?: unknown;
 }
 
+const MIN_KICKS_GIFT = 100;
+
 const cleanName = (value: unknown): string =>
   typeof value === 'string'
     ? value
@@ -76,6 +78,7 @@ export async function webhook(request: Request, env: Env): Promise<Response> {
     const amount = Number(payload.gift?.amount);
     const occurred = Date.parse(String(payload.created_at));
     if (!Number.isSafeInteger(amount) || amount < 1 || !Number.isFinite(occurred)) return new Response('Invalid event', { status: 400 });
+    if (amount < MIN_KICKS_GIFT) return new Response('OK');
     const connected = await env.DB.prepare('SELECT broadcaster_id FROM connected_channels WHERE broadcaster_id = ?').bind(id).first();
     if (!connected) return new Response('OK');
     console.log({ event: 'webhook_event', type: 'kicks.gifted', amount, broadcaster_id: id });
