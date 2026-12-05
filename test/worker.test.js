@@ -243,7 +243,7 @@ test('renders placeholders as text, including today, without interpreting HTML',
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
   const script = pageScript(page);
   const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
-  const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
+  const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {}, classList: { add() {}, remove() {}, contains() { return false; } } };
   const rootStyle = { values: {}, setProperty(name, value) { this.values[name] = value; } };
   const staleIndicator = { hidden: true };
   const params = new URLSearchParams({ text: '<subs_total> / <subs_today> / <subs_stream> <img>', effect: 'pulse', channel: 'test', background: 'ink', bgcolor: '123456', bgmotion: '0', speed: '2' });
@@ -292,7 +292,7 @@ test('overlay marks stale only when the displayed value is stale', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
   const script = pageScript(page);
   const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
-  const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {} };
+  const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {}, classList: { add() {}, remove() {}, contains() { return false; } } };
   const indicator = { hidden: true };
   let active = 10, socket;
   class MockWebSocket { constructor() { socket = this; } close() {} }
@@ -338,7 +338,7 @@ test('formats thousands and bumps only on increases when enabled', async () => {
     const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {}, classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) }, get offsetWidth() { return 0; } };
     let socket, active = 1234;
     class MockWebSocket { constructor() { socket = this; } close() {} }
-    const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: MockWebSocket, location: { search: '?text=Subs: <subs_total>&channel=test' + (enabled ? '&bump=1' : ''), href: 'https://example.com/overlay', protocol: 'https:' }, setInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
+    const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: MockWebSocket, location: { search: '?text=Subs: <subs_total>&channel=test' + (enabled ? '' : '&bump=0'), href: 'https://example.com/overlay', protocol: 'https:' }, setInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
       fetch: async () => Response.json({ connected: true, active, today: 0, stream: null, live: false }),
       document: { querySelector: selector => selector === '.stage' ? stage : { hidden: true }, fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } }, addEventListener() {} };
     context.window = context;
@@ -476,7 +476,7 @@ test('builder uses the connected channel only for subscription values', async ()
   const page = await (await worker.fetch(new Request('https://example.com/'), {})).text();
   const script = pageScript(page);
   const element = value => ({ value, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, setAttribute(name, value) { this[name] = value; } });
-  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#bump': { ...element(''), checked: false }, '#preview-bump': element(''), '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
+  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#bump': { ...element(''), checked: true }, '#preview-bump': element(''), '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
   elements['#color-field'] = { querySelectorAll: () => [] };
   elements['#bg-color-field'] = { querySelectorAll: () => [] };
   elements['#toast'].dataset = {};
@@ -603,15 +603,15 @@ test('builder uses the connected channel only for subscription values', async ()
   assert.equal(customized.searchParams.get('bgmotion'), '0');
   assert.equal(customized.searchParams.get('speed'), '2');
   assert.equal(customized.searchParams.has('bump'), false);
+  elements['#bump'].checked = false;
+  elements['#bump'].listeners.input();
+  assert.equal(new URL(elements['#url'].value).searchParams.get('bump'), '0');
   elements['#bump'].checked = true;
   elements['#bump'].listeners.input();
-  assert.equal(new URL(elements['#url'].value).searchParams.get('bump'), '1');
+  assert.equal(new URL(elements['#url'].value).searchParams.has('bump'), false);
   assert.equal(bumped.has('bump'), false);
   elements['#preview-bump'].listeners.click();
   assert.equal(bumped.has('bump'), true);
-  elements['#bump'].checked = false;
-  elements['#bump'].listeners.input();
-  assert.equal(new URL(elements['#url'].value).searchParams.has('bump'), false);
   assert.equal(stage.dataset.backgroundMotion, 'off');
   assert.equal(stage.style.values['--text-duration'], '1.9s');
   elements['#bg-color'].value = '#invalid';
@@ -655,6 +655,10 @@ test('builder uses the connected channel only for subscription values', async ()
   assert.equal(elements['#effect'].value, 'pulse');
   assert.equal(elements['#speed'].value, '1.75');
   assert.equal(elements['#bump'].checked, true);
+  savedWidget.searchParams.set('bump', '0');
+  elements['#existing-url'].value = savedWidget.toString();
+  elements['#load-widget'].listeners.click();
+  assert.equal(elements['#bump'].checked, false);
   assert.equal(elements['#background'].value, 'ink');
   assert.equal(elements['#bg-color'].value, '#123456');
   assert.equal(elements['#animate-background'].checked, false);

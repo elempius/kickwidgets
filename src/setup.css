@@ -6,4 +6,4 @@
 
 #text{height:auto;min-height:64px;padding:10px 12px;line-height:1.4;resize:vertical}
 
-.bump-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 18px}.bump-row .checkbox{margin:0}
+.bump-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 18px}.bump-row .checkbox{margin:0}.bump-preview{display:grid;place-items:center;width:26px;height:26px;padding:0;border:1px solid #303830;border-radius:2px;background:transparent;color:#a8b3a7;cursor:pointer}.bump-preview:hover{color:#fff;border-color:#536153}.bump-preview:active{background:#1c241c}.bump-preview:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
