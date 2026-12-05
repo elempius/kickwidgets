@@ -117,6 +117,29 @@ async function verify(request, body, env) {
   return await signatureMatches(second.key, request, body);
 }
 
+const cleanName = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) : '';
+
+function latestEvent(type, payload, occurred) {
+  if (type === 'channel.subscription.gifts') {
+    return { type: 'gifts', name: cleanName(payload.gifter?.username) || 'Anonymous', amount: payload.giftees.length, at: occurred };
+  }
+  const name = cleanName(payload.subscriber?.username);
+  if (!name) return null;
+  if (type === 'channel.subscription.renewal') {
+    const months = Number(payload.duration);
+    return { type: 'renewal', name, months: Number.isSafeInteger(months) && months > 0 ? months : 1, at: occurred };
+  }
+  return { type: 'new', name, at: occurred };
+}
+
+function describeLatest(event) {
+  if (!event) return null;
+  if (event.type === 'gifts') return `${event.name} gifted ${event.amount} ${event.amount === 1 ? 'sub' : 'subs'}`;
+  if (event.type === 'kicks') return `${event.name} gifted ${event.amount} ${event.amount === 1 ? 'kick' : 'kicks'}`;
+  if (event.type === 'renewal') return `${event.name} resubbed for ${event.months} ${event.months === 1 ? 'month' : 'months'}`;
+  return `${event.name} subscribed`;
+}
+
 async function webhook(request, env) {
   if (Number(request.headers.get('content-length')) > 65536) return new Response('Too large', { status: 413 });
   const body = await request.text();
@@ -127,6 +150,18 @@ async function webhook(request, env) {
   const broadcasterId = payload.broadcaster?.user_id;
   if (!Number.isSafeInteger(broadcasterId) || broadcasterId < 1) return new Response('Invalid channel', { status: 400 });
   const type = request.headers.get('Kick-Event-Type');
+  if (type === 'kicks.gifted') {
+    const amount = Number(payload.gift?.amount), occurred = Date.parse(payload.created_at);
+    if (!Number.isSafeInteger(amount) || amount < 1 || !Number.isFinite(occurred)) return new Response('Invalid event', { status: 400 });
+    const connected = await env.DB.prepare('SELECT broadcaster_id FROM connected_channels WHERE broadcaster_id = ?').bind(broadcasterId).first();
+    if (!connected) return new Response('OK');
+    const latest = { type: 'kicks', name: cleanName(payload.sender?.username) || 'Anonymous', amount, at: occurred };
+    try {
+      const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ latest }), signal: timed() });
+      if (!response.ok) throw new Error('Live notification failed');
+    } catch { console.error({ event: 'live_notification_failed', broadcaster_id: broadcasterId }); }
+    return new Response('OK');
+  }
   let amount;
   if ((type === 'channel.subscription.new' || type === 'channel.subscription.renewal') && payload.subscriber?.user_id) amount = 1;
   else if (type === 'channel.subscription.gifts' && Array.isArray(payload.giftees)) amount = payload.giftees.length;
@@ -137,16 +172,17 @@ async function webhook(request, env) {
     .bind(request.headers.get('Kick-Event-Message-Id'), broadcasterId, occurred, amount, broadcasterId).run();
   if (result.meta.changes > 0) {
     try {
-      const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST', signal: timed() });
+      const latest = latestEvent(type, payload, occurred);
+      const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ latest }), signal: timed() });
       if (!response.ok) throw new Error('Live notification failed');
     } catch { console.error({ event: 'live_notification_failed', broadcaster_id: broadcasterId }); }
   }
   return new Response('OK');
 }
 
-async function counts(env, slug, dayStart) {
+async function counts(env, slug, dayStart, includeLatest = false) {
   const connection = await channelConnection(env, slug);
-  if (!connection?.ready) return { connected: false, active: null, today: null, stream: null, live: false };
+  if (!connection?.ready) return { connected: false, active: null, today: null, stream: null, live: false, latest: null };
   const channel = await kickChannel(env, slug);
   if (channel.broadcaster_user_id !== connection.broadcaster_id) throw new KickRequestError('channel', 'identity_mismatch');
   const active = Number.isInteger(channel.active_subscribers_count) ? channel.active_subscribers_count : null;
@@ -162,7 +198,14 @@ async function counts(env, slug, dayStart) {
       stream = result.total;
     } else console.warn({ event: 'count_value_unavailable', channel: slug, field: 'stream_start_time' });
   }
-  return { connected: true, active, today, stream, live: !!channel.stream?.is_live };
+  let latest = null;
+  if (includeLatest) {
+    try {
+      const response = await env.LIVE.getByName(String(connection.broadcaster_id)).fetch('https://live.internal/latest', { signal: timed() });
+      if (response.ok) latest = describeLatest((await response.json()).latest);
+    } catch { console.error({ event: 'latest_event_lookup_failed', channel: slug }); }
+  }
+  return { connected: true, active, today, stream, live: !!channel.stream?.is_live, latest };
 }
 
 export default {
@@ -197,7 +240,7 @@ export default {
         const now = Date.now();
         const dayStart = url.searchParams.has('day_start') ? Number(url.searchParams.get('day_start')) : new Date(new Date(now).toISOString().slice(0, 10)).getTime();
         if (!Number.isSafeInteger(dayStart) || dayStart > now || dayStart < now - 26 * 60 * 60 * 1000) return json({ error: 'Invalid day start' }, 400);
-        try { return json(await counts(env, slug, dayStart)); }
+        try { return json(await counts(env, slug, dayStart, url.searchParams.get('latest') === '1')); }
         catch (error) {
           if (error instanceof KickRequestError && error.status === 401) tokenCache.delete(appKey(env));
           const detail = error instanceof KickRequestError ? { stage: error.stage, reason: error.reason, status: error.status } : { stage: 'internal', reason: 'unexpected', status: null };

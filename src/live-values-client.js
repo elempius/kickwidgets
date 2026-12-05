@@ -1,7 +1,7 @@
 (() => {
   const tokens = ['<subs_total>', '<subs_today>', '<subs_stream>'];
   const ttl = 60000;
-  const empty = () => Object.fromEntries(tokens.map(token => [token, '—']));
+  const empty = () => Object.fromEntries([...tokens, '<last_event>'].map(token => [token, '—']));
   const isCount = value => Number.isSafeInteger(value) && value >= 0;
   function startOfDay(time) { const day = new Date(time); day.setHours(0, 0, 0, 0); return day.getTime(); }
   function nextDay(time) { const day = new Date(time); day.setHours(24, 0, 0, 0); return day.getTime(); }
@@ -49,13 +49,13 @@
       session.controller?.abort();
       closeSocket(session);
     }
-    function set(channel, enabled = true) {
+    function set(channel, enabled = true, includeLatest = false) {
       const slug = enabled && /^[a-z0-9_-]{1,25}$/i.test(channel) ? channel.toLowerCase() : '';
-      if (current?.channel === slug) return;
+      if (current?.channel === slug && current.includeLatest === includeLatest) return;
       stop();
       if (!slug) { onChange(empty(), 'idle', { stale: [], unavailable: [] }); return; }
       const key = 'kickwidgets:counts:' + slug;
-      const session = current = { channel: slug, key, fields: readCache(key), missing: new Set(tokens), mode: 'loading', stopped: false, updating: false, pending: false, retryDelay: 1000, unconnected: false };
+      const session = current = { channel: slug, key, includeLatest, latest: null, fields: readCache(key), missing: new Set(tokens), mode: 'loading', stopped: false, updating: false, pending: false, retryDelay: 1000, unconnected: false };
       function publish() {
         if (session.stopped) return;
         clearTimeout(session.staleTimer);
@@ -73,6 +73,7 @@
             unavailable.push(token);
           }
         }
+        values['<last_event>'] = session.latest ?? '—';
         if (changed) saveCache(session);
         onChange(values, stale.length ? 'stale' : session.mode, { stale, unavailable });
         if (Number.isFinite(expiry)) session.staleTimer = setTimeout(publish, Math.max(1, expiry - now));
@@ -89,7 +90,7 @@
           let reason = 'network';
           try {
             const requestedDay = startOfDay(Date.now());
-            const response = await fetch('/api/counts?channel=' + encodeURIComponent(slug) + '&day_start=' + requestedDay, { cache: 'no-store', signal: controller.signal });
+            const response = await fetch('/api/counts?channel=' + encodeURIComponent(slug) + '&day_start=' + requestedDay + (session.includeLatest ? '&latest=1' : ''), { cache: 'no-store', signal: controller.signal });
             if (!response.ok) { reason = 'http_' + response.status; throw new Error(); }
             reason = 'invalid_response';
             const data = await response.json();
@@ -101,6 +102,7 @@
                 closeSocket(session);
                 session.fields = {};
                 session.missing = new Set(tokens);
+                session.latest = null;
                 session.mode = 'unconnected';
               } else {
                 if (session.unconnected) { session.unconnected = false; connect(); }
@@ -115,6 +117,7 @@
                   if (fresh[token] === null) session.missing.add(token);
                   else { session.fields[token] = { value: fresh[token], at: now, day: today }; session.missing.delete(token); }
                 }
+                session.latest = session.includeLatest ? (typeof data.latest === 'string' ? data.latest : null) : null;
                 session.mode = session.missing.size ? 'partial' : 'connected';
               }
               saveCache(session);

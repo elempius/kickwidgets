@@ -33,6 +33,7 @@ Use these placeholders anywhere in your text:
 | `<subs_total>` | Active subscribers, including gifted subscriptions, as reported by Kick. |
 | `<subs_today>` | New subscriptions, renewals, and individual gifts received today. |
 | `<subs_stream>` | The same events received during the current stream. |
+| `<last_event>` | The most recent subscription or Kicks event, for example `Alice gifted 2 subs`, `Bob resubbed for 3 months`, or `Carol gifted 500 kicks`. |
 
 For example: `Subs: <subs_total> · This stream: <subs_stream>`
 
@@ -52,4 +53,4 @@ See the [deployment guide](docs/deployment.md) for local development, self-hosti
 
 ## Data
 
-The service stores connected channel IDs, slugs and connection times, plus subscription event IDs, timestamps, and quantities. It does not store subscriber names or Kick user access or refresh tokens. Records remain until the service operator deletes them. Recent counts are also cached in browser storage for up to 60 seconds of use during failures.
+The service stores connected channel IDs, slugs and connection times, plus subscription event IDs, timestamps, and quantities. Existing connections must be reconnected once to start receiving Kicks gift events. The most recent subscription event, including its public Kick username, is kept only in that channel's Durable Object and removed after 24 hours; older names are not stored. Kick user access and refresh tokens are never stored. Other records remain until the service operator deletes them. Recent counts are cached in browser storage for up to 60 seconds during failures; the last event is never cached.

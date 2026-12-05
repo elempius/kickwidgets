@@ -29,18 +29,22 @@ test('connects the owner and isolates verified events by channel', async () => {
     async first() {
       if (sql.startsWith('SELECT broadcaster_id')) {
         if (databaseFails) throw new Error('PRIVATE_DATABASE_DETAIL');
+        if (sql.includes('WHERE broadcaster_id')) return channels.get(args[0]);
         return [...channels.values()].find(c => c.slug === args[0]);
       }
       if (sql.includes('SUM')) return { total: [...events.values()].filter(e => e.id === args[0] && e.time >= args[1] && e.time <= args[2]).reduce((sum, e) => sum + e.amount, 0) };
       throw Error(sql);
     }
   }; } }; } };
-  const notifications = [], upgrades = [];
+  const notifications = [], notificationBodies = [], upgrades = [];
+  let latestFixture = { type: 'gifts', name: 'Alice', amount: 2, at: Date.now() };
   const liveBinding = { getByName(id) { return { async fetch(input, options) {
     if (input instanceof Request) { upgrades.push({ id, url: input.url }); return new Response('upgraded'); }
+    if (typeof input === 'string' && input.endsWith('/latest')) return Response.json({ latest: latestFixture });
     assert.equal(options.method, 'POST');
     if (notificationFails) throw new Error('Live service unavailable');
     notifications.push(id);
+    if (options.body) notificationBodies.push(JSON.parse(options.body).latest);
     return new Response(null, { status: 204 });
   } }; } };
   const env = { DB: db, LIVE: liveBinding, KICK_CLIENT_ID: 'id', KICK_CLIENT_SECRET: 'secret' };
@@ -90,7 +94,7 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.match(anonymous, /id="speed" type="range" min="0.5" max="2" step="0.25"/);
     assert.ok(anonymous.indexOf('id="color-field"') < anonymous.indexOf('id="background"'));
     assert.match(anonymous, /animation:brush-paint/);
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=other'), env)).json(), { connected: false, active: null, today: null, stream: null, live: false });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=other'), env)).json(), { connected: false, active: null, today: null, stream: null, live: false, latest: null });
     assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=bad%20name'), env)).status, 400);
     assert.equal((await worker.fetch(new Request('https://example.com/api/counts'), env)).status, 400);
     assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&day_start=0'), env)).status, 400);
@@ -140,7 +144,7 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.match(badCookie, /id="channel" type="hidden" value=""/);
     const unknown = await (await worker.fetch(new Request('https://example.com/', { headers: { Cookie: '__Host-kick-last-channel=unknown' } }), env)).text();
     assert.match(unknown, /id="connect" class="action login"[^>]*>Log in with Kick<\/a>/);
-    const payload = { broadcaster: { user_id: 123 }, subscriber: { user_id: 456 }, created_at: new Date(Date.now() + 20).toISOString() };
+    const payload = { broadcaster: { user_id: 123 }, subscriber: { user_id: 456, username: 'Alice' }, duration: 3, created_at: new Date(Date.now() + 20).toISOString() };
     assert.equal((await send('1', 'channel.subscription.new', payload)).status, 200);
     assert.equal(keyFetches, 1);
     assert.equal((await send('1', 'channel.subscription.new', payload)).status, 200);
@@ -151,25 +155,33 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.equal(keyFetches, 1);
     assert.equal((await send('5', 'channel.subscription.new', { ...payload, broadcaster: { user_id: 999 } })).status, 200);
     assert.deepEqual(notifications, ['123', '123', '123']);
+    assert.deepEqual(notificationBodies[0], { type: 'new', name: 'Alice', at: Date.parse(payload.created_at) });
+    assert.deepEqual(notificationBodies[1], { type: 'gifts', name: 'Anonymous', amount: 3, at: Date.parse(payload.created_at) });
+    assert.deepEqual(notificationBodies[2], { type: 'renewal', name: 'Alice', months: 3, at: Date.parse(payload.created_at) });
+    const eventsBeforeKicks = events.size;
+    assert.equal((await send('7', 'kicks.gifted', { broadcaster: { user_id: 123 }, sender: { username: 'Alice' }, gift: { amount: 500 }, created_at: new Date(Date.now() + 20).toISOString() })).status, 200);
+    assert.equal(events.size, eventsBeforeKicks);
+    assert.deepEqual(notificationBodies.at(-1), { type: 'kicks', name: 'Alice', amount: 500, at: notificationBodies.at(-1).at });
+    assert.ok(Number.isFinite(notificationBodies.at(-1).at));
     assert.equal((await worker.fetch(new Request('https://example.com/api/live?channel=streamer'), env)).status, 426);
     assert.equal((await worker.fetch(new Request('https://example.com/api/live?channel=unknown', { headers: { Upgrade: 'websocket' } }), env)).status, 404);
     assert.equal((await worker.fetch(new Request('https://example.com/api/live?channel=Streamer', { headers: { Upgrade: 'websocket' } }), env)).status, 200);
     assert.equal(upgrades[0].id, '123');
     await new Promise(resolve => setTimeout(resolve, 25));
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=Streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 5, live: true });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=Streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 5, live: true, latest: null });
     const fetchesAfterFirstCounts = tokenFetches;
     assert.ok(fetchesAfterFirstCounts >= 1);
     start = Date.now() + 1000; giftedCount = undefined;
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 0, live: true });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 0, live: true, latest: null });
     assert.equal(tokenFetches, fetchesAfterFirstCounts);
     activeCount = undefined;
     const warnings = [], originalWarn = console.warn;
     console.warn = entry => warnings.push(entry);
-    try { assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: null, today: 5, stream: 0, live: true }); }
+    try { assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: null, today: 5, stream: 0, live: true, latest: null }); }
     finally { console.warn = originalWarn; }
     assert.deepEqual(warnings, [{ event: 'count_value_unavailable', channel: 'streamer', field: 'active_subscribers_count' }]);
     activeCount = 12; live = false;
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: null, live: false });
+    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: null, live: false, latest: null });
     const errors = [], originalError = console.error;
     console.error = entry => errors.push(entry);
     try {
@@ -190,6 +202,11 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.deepEqual(errors[3], { event: 'count_refresh_failed', channel: 'streamer', stage: 'internal', reason: 'unexpected', status: null });
     assert.ok(!JSON.stringify(errors).includes('PRIVATE_'));
     assert.ok(events.has('6'));
+    const withLatest = await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&latest=1'), env)).json();
+    assert.equal(withLatest.latest, 'Alice gifted 2 subs');
+    latestFixture = { type: 'kicks', name: 'Alice', amount: 500, at: Date.now() };
+    const withKicks = await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&latest=1'), env)).json();
+    assert.equal(withKicks.latest, 'Alice gifted 500 kicks');
 
     subscriptionFails = true;
     const originalError2 = console.error;
@@ -421,6 +438,24 @@ test('applies preset and custom fonts', async () => {
   }
 });
 
+test('shows the last event only when the text asks for it', async () => {
+  const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
+  const script = pageScript(page);
+  for (const [textValue, expected, wantsLatest] of [['Last: <last_event>', 'Last: Alice gifted 2 subs', true], ['Plain', 'Plain', false]]) {
+    const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
+    const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {}, classList: { add() {}, remove() {}, contains() { return false; } } };
+    const urls = [];
+    const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: class { constructor() { queueMicrotask(() => this.onopen?.()); } close() {} }, location: { search: `?text=${encodeURIComponent(textValue)}&channel=test`, href: 'https://example.com/overlay', protocol: 'https:' }, setInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
+      fetch: async url => { urls.push(String(url)); return Response.json({ connected: true, active: 1, today: 1, stream: null, live: false, latest: 'Alice gifted 2 subs' }); },
+      document: { querySelector: selector => selector === '.stage' ? stage : { hidden: true }, fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } }, addEventListener() {} };
+    context.window = context;
+    vm.runInNewContext(script, context);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sample.textContent, expected);
+    assert.equal(urls.some(url => url.includes('latest=1')), wantsLatest);
+  }
+});
+
 test('overlay defaults to no background and rejects unknown styles', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
   const script = pageScript(page);
@@ -533,6 +568,19 @@ test('live updates broadcast to connected widgets and cap connections', async ()
   let closeCode;
   await object.webSocketClose({ close: code => { closeCode = code; } }, 1005);
   assert.equal(closeCode, 1000);
+  const storage = new Map();
+  const stored = new LiveUpdates({ getWebSockets: () => [], storage: { async get(key) { return storage.get(key); }, async put(key, value) { storage.set(key, value); }, async delete(key) { storage.delete(key); }, async setAlarm() {} } });
+  const notify = latest => stored.fetch(new Request('https://live.internal/notify', { method: 'POST', body: JSON.stringify({ latest }) }));
+  await notify({ type: 'gifts', name: 'Alice', amount: 2, at: Date.now() });
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.name, 'Alice');
+  await stored.fetch(new Request('https://live.internal/notify', { method: 'POST', body: 'not json' }));
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.amount, 2);
+  storage.set('latest', { type: 'new', name: 'Bob', at: Date.now() - 25 * 60 * 60 * 1000 });
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest, null);
+  await notify({ type: 'new', name: 'Carol', at: Date.now() });
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest.name, 'Carol');
+  await stored.alarm();
+  assert.equal((await (await stored.fetch(new Request('https://live.internal/latest'))).json()).latest, null);
 });
 
 test('builder uses the connected channel only for subscription values', async () => {

@@ -1,4 +1,4 @@
-const EVENTS = ['channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts'];
+const EVENTS = ['channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts', 'kicks.gifted'];
 const COOKIE = '__Host-kick-connect';
 const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
