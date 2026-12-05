@@ -48,6 +48,13 @@ export class LiveUpdates {
   async readLatest(type) {
     const events = {};
     if (!this.state.storage) return [null, null];
+    try {
+      const legacy = await this.state.storage.get('latest');
+      if (legacy) {
+        if (TYPES.includes(legacy.type) && Number.isFinite(legacy.at)) await this.state.storage.put('latest:' + legacy.type, legacy);
+        await this.state.storage.delete('latest');
+      }
+    } catch { /* Ignore unreadable legacy data. */ }
     for (const key of TYPES) {
       try {
         const stored = await this.state.storage.get('latest:' + key);
