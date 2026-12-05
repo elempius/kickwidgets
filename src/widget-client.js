@@ -37,6 +37,10 @@
       smallFirst: params.get('small') === '1',
       bump: params.get('bump') === '1',
       font: (params.get('font') || 'grotesk').slice(0, 130),
+      messages: Object.fromEntries(['new', 'renewal', 'gifts', 'kicks'].map(key => {
+        const raw = params.get(key + 'msg');
+        return [key, typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120) : ''];
+      })),
       speed: speeds.includes(rate) ? rate : 1
     };
   };

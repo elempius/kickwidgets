@@ -33,7 +33,14 @@ Use these placeholders anywhere in your text:
 | `<subs_total>` | Active subscribers, including gifted subscriptions, as reported by Kick. |
 | `<subs_today>` | New subscriptions, renewals, and individual gifts received today. |
 | `<subs_stream>` | The same events received during the current stream. |
-| `<last_event>` | The most recent subscription or Kicks event, for example `Alice gifted 2 subs`, `Bob resubbed for 3 months`, or `Carol gifted 500 kicks`. |
+| `<last_event>` | A ready-made sentence for the latest subscription or Kicks event, for example `Alice gifted 2 subs`. |
+| `<last_name>` | Username from the latest event. |
+| `<last_amount>` | Subscriptions or Kicks from the latest event, or `—` for other events. |
+| `<last_months>` | Renewal length in months, or `—` for other events. |
+
+Compose the last-event fields yourself to translate or reword it, for example `<last_name> regaló <last_amount> subs`.
+
+You can also edit the ready-made `<last_event>` sentence under **Last event wording**. Each field accepts `{name}`, `{amount}`, and `{months}`; blank uses the English default, for example `{name} regaló {amount} subs`. Plural wording is literal — use `{amount} sub(s)` if you want to avoid picking one form.
 
 For example: `Subs: <subs_total> · This stream: <subs_stream>`
 

@@ -132,14 +132,6 @@ function latestEvent(type, payload, occurred) {
   return { type: 'new', name, at: occurred };
 }
 
-function describeLatest(event) {
-  if (!event) return null;
-  if (event.type === 'gifts') return `${event.name} gifted ${event.amount} ${event.amount === 1 ? 'sub' : 'subs'}`;
-  if (event.type === 'kicks') return `${event.name} gifted ${event.amount} ${event.amount === 1 ? 'kick' : 'kicks'}`;
-  if (event.type === 'renewal') return `${event.name} resubbed for ${event.months} ${event.months === 1 ? 'month' : 'months'}`;
-  return `${event.name} subscribed`;
-}
-
 async function webhook(request, env) {
   if (Number(request.headers.get('content-length')) > 65536) return new Response('Too large', { status: 413 });
   const body = await request.text();
@@ -204,7 +196,7 @@ async function counts(env, slug, dayStart, includeLatest = false) {
   if (includeLatest) {
     try {
       const response = await env.LIVE.getByName(String(connection.broadcaster_id)).fetch('https://live.internal/latest', { signal: timed() });
-      if (response.ok) latest = describeLatest((await response.json()).latest);
+      if (response.ok) latest = (await response.json()).latest || null;
     } catch { console.error({ event: 'latest_event_lookup_failed', channel: slug }); }
   }
   return { connected: true, active, today, stream, live: !!channel.stream?.is_live, latest };

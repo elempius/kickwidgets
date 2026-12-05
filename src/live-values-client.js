@@ -1,7 +1,8 @@
 (() => {
   const tokens = ['<subs_total>', '<subs_today>', '<subs_stream>'];
   const ttl = 60000;
-  const empty = () => Object.fromEntries([...tokens, '<last_event>'].map(token => [token, '—']));
+  const extra = ['<last_event>', '<last_name>', '<last_amount>', '<last_months>'];
+  const empty = () => Object.fromEntries([...tokens, ...extra].map(token => [token, '—']));
   const isCount = value => Number.isSafeInteger(value) && value >= 0;
   function startOfDay(time) { const day = new Date(time); day.setHours(0, 0, 0, 0); return day.getTime(); }
   function nextDay(time) { const day = new Date(time); day.setHours(24, 0, 0, 0); return day.getTime(); }
@@ -26,6 +27,31 @@
       else localStorage.removeItem(session.key);
     } catch {}
   }
+  function defaultMessage(event, name) {
+    if (event.type === 'gifts' && Number.isInteger(event.amount)) return `${name} gifted ${event.amount} ${event.amount === 1 ? 'sub' : 'subs'}`;
+    if (event.type === 'kicks' && Number.isInteger(event.amount)) return `${name} gifted ${event.amount} ${event.amount === 1 ? 'kick' : 'kicks'}`;
+    if (event.type === 'renewal' && Number.isInteger(event.months)) return `${name} resubbed for ${event.months} ${event.months === 1 ? 'month' : 'months'}`;
+    return `${name} subscribed`;
+  }
+  function messageText(event, messages) {
+    if (!event || typeof event !== 'object') return '—';
+    const name = typeof event.name === 'string' && event.name ? event.name : 'Someone';
+    const template = messages && messages[event.type];
+    if (!template) return defaultMessage(event, name);
+    return template.replace(/\{(name|amount|months)\}/g, (_match, field) => {
+      if (field === 'name') return name;
+      const value = event[field];
+      return Number.isInteger(value) ? String(value) : '—';
+    });
+  }
+  function latestValues(event, messages) {
+    return {
+      '<last_event>': messageText(event, messages),
+      '<last_name>': event && typeof event.name === 'string' && event.name ? event.name : '—',
+      '<last_amount>': event && Number.isInteger(event.amount) ? String(event.amount) : '—',
+      '<last_months>': event && Number.isInteger(event.months) ? String(event.months) : '—'
+    };
+  }
   window.createLiveValues = onChange => {
     let current = null;
     function closeSocket(session) {
@@ -49,13 +75,13 @@
       session.controller?.abort();
       closeSocket(session);
     }
-    function set(channel, enabled = true, includeLatest = false) {
+    function set(channel, enabled = true, includeLatest = false, messages = {}) {
       const slug = enabled && /^[a-z0-9_-]{1,25}$/i.test(channel) ? channel.toLowerCase() : '';
-      if (current?.channel === slug && current.includeLatest === includeLatest) return;
+      if (current?.channel === slug && current.includeLatest === includeLatest && JSON.stringify(current.messages) === JSON.stringify(messages)) return;
       stop();
       if (!slug) { onChange(empty(), 'idle', { stale: [], unavailable: [] }); return; }
       const key = 'kickwidgets:counts:' + slug;
-      const session = current = { channel: slug, key, includeLatest, latest: null, fields: readCache(key), missing: new Set(tokens), mode: 'loading', stopped: false, updating: false, pending: false, retryDelay: 1000, unconnected: false };
+      const session = current = { channel: slug, key, includeLatest, messages, latest: null, fields: readCache(key), missing: new Set(tokens), mode: 'loading', stopped: false, updating: false, pending: false, retryDelay: 1000, unconnected: false };
       function publish() {
         if (session.stopped) return;
         clearTimeout(session.staleTimer);
@@ -73,7 +99,7 @@
             unavailable.push(token);
           }
         }
-        values['<last_event>'] = session.latest ?? '—';
+        Object.assign(values, latestValues(session.latest, session.messages));
         if (changed) saveCache(session);
         onChange(values, stale.length ? 'stale' : session.mode, { stale, unavailable });
         if (Number.isFinite(expiry)) session.staleTimer = setTimeout(publish, Math.max(1, expiry - now));
@@ -117,7 +143,7 @@
                   if (fresh[token] === null) session.missing.add(token);
                   else { session.fields[token] = { value: fresh[token], at: now, day: today }; session.missing.delete(token); }
                 }
-                session.latest = session.includeLatest ? (typeof data.latest === 'string' ? data.latest : null) : null;
+                session.latest = session.includeLatest && data.latest && typeof data.latest === 'object' ? data.latest : null;
                 session.mode = session.missing.size ? 'partial' : 'connected';
               }
               saveCache(session);

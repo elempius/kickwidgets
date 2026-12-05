@@ -203,10 +203,13 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.ok(!JSON.stringify(errors).includes('PRIVATE_'));
     assert.ok(events.has('6'));
     const withLatest = await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&latest=1'), env)).json();
-    assert.equal(withLatest.latest, 'Alice gifted 2 subs');
+    assert.equal(withLatest.latest.name, 'Alice');
+    assert.equal(withLatest.latest.amount, 2);
+    assert.equal(withLatest.latest.type, 'gifts');
     latestFixture = { type: 'kicks', name: 'Alice', amount: 500, at: Date.now() };
     const withKicks = await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&latest=1'), env)).json();
-    assert.equal(withKicks.latest, 'Alice gifted 500 kicks');
+    assert.equal(withKicks.latest.type, 'kicks');
+    assert.equal(withKicks.latest.amount, 500);
 
     const logs = [], originalLog = console.log;
     console.log = entry => logs.push(entry);
@@ -455,12 +458,12 @@ test('applies preset and custom fonts', async () => {
 test('shows the last event only when the text asks for it', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
   const script = pageScript(page);
-  for (const [textValue, expected, wantsLatest] of [['Last: <last_event>', 'Last: Alice gifted 2 subs', true], ['Plain', 'Plain', false]]) {
+  for (const [textValue, expected, wantsLatest, extra] of [['Last: <last_event>', 'Last: Alice gifted 2 subs', true, ''], ['Last: <last_event>', 'Last: Alice gave 2 gifts', true, '&giftsmsg=' + encodeURIComponent('{name} gave {amount} gifts')], ['<last_name> gave <last_amount>', 'Alice gave 2', true, ''], ['Plain', 'Plain', false, '']]) {
     const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
     const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {}, classList: { add() {}, remove() {}, contains() { return false; } } };
     const urls = [];
-    const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: class { constructor() { queueMicrotask(() => this.onopen?.()); } close() {} }, location: { search: `?text=${encodeURIComponent(textValue)}&channel=test`, href: 'https://example.com/overlay', protocol: 'https:' }, setInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
-      fetch: async url => { urls.push(String(url)); return Response.json({ connected: true, active: 1, today: 1, stream: null, live: false, latest: 'Alice gifted 2 subs' }); },
+    const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: class { constructor() { queueMicrotask(() => this.onopen?.()); } close() {} }, location: { search: `?text=${encodeURIComponent(textValue)}&channel=test${extra}`, href: 'https://example.com/overlay', protocol: 'https:' }, setInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
+      fetch: async url => { urls.push(String(url)); return Response.json({ connected: true, active: 1, today: 1, stream: null, live: false, latest: { type: 'gifts', name: 'Alice', amount: 2, at: Date.now() } }); },
       document: { querySelector: selector => selector === '.stage' ? stage : { hidden: true }, fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } }, addEventListener() {} };
     context.window = context;
     vm.runInNewContext(script, context);
@@ -601,7 +604,7 @@ test('builder uses the connected channel only for subscription values', async ()
   const page = await (await worker.fetch(new Request('https://example.com/'), {})).text();
   const script = pageScript(page);
   const element = value => ({ value, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, setAttribute(name, value) { this[name] = value; } });
-  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#preview-bump': element(''), '#small-first': { ...element(''), checked: false }, '#bump': { ...element(''), checked: false }, '#font': element('grotesk'), '#custom-font': element(''), '#custom-font-row': { hidden: true }, '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
+  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#preview-bump': element(''), '#small-first': { ...element(''), checked: false }, '#bump': { ...element(''), checked: false }, '#font': element('grotesk'), '#custom-font': element(''), '#custom-font-row': { hidden: true }, '#new-msg': element(''), '#renewal-msg': element(''), '#gifts-msg': element(''), '#kicks-msg': element(''), '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
   elements['#color-field'] = { querySelectorAll: () => [] };
   elements['#bg-color-field'] = { querySelectorAll: () => [] };
   elements['#toast'].dataset = {};
@@ -747,6 +750,13 @@ test('builder uses the connected channel only for subscription values', async ()
   elements['#custom-font'].listeners.input();
   assert.equal(new URL(elements['#url'].value).searchParams.has('font'), false);
   assert.equal(elements['#custom-font-row'].hidden, true);
+  assert.equal(new URL(elements['#url'].value).searchParams.has('giftsmsg'), false);
+  elements['#gifts-msg'].value = '{name} gave {amount}';
+  elements['#gifts-msg'].listeners.input();
+  assert.equal(new URL(elements['#url'].value).searchParams.get('giftsmsg'), '{name} gave {amount}');
+  elements['#gifts-msg'].value = '';
+  elements['#gifts-msg'].listeners.input();
+  assert.equal(new URL(elements['#url'].value).searchParams.has('giftsmsg'), false);
   elements['#bump'].checked = true;
   elements['#bump'].listeners.input();
   assert.equal(new URL(elements['#url'].value).searchParams.get('bump'), '1');
@@ -797,7 +807,7 @@ test('builder uses the connected channel only for subscription values', async ()
   previewSocket.onmessage({ data: 'update' });
   await new Promise(resolve => setImmediate(resolve));
   const savedWidget = new URL('https://example.com/overlay');
-  for (const [key, value] of Object.entries({ channel: 'STREAMER', text: 'Today <subs_today> & <script>', effect: 'pulse', speed: '1.75', background: 'ink', bgcolor: '123456', bgmotion: '0', small: '1', bump: '1', font: 'serif', color: 'abcdef' })) savedWidget.searchParams.set(key, value);
+  for (const [key, value] of Object.entries({ channel: 'STREAMER', text: 'Today <subs_today> & <script>', effect: 'pulse', speed: '1.75', background: 'ink', bgcolor: '123456', bgmotion: '0', small: '1', bump: '1', font: 'serif', giftsmsg: '{name} gave {amount}', color: 'abcdef' })) savedWidget.searchParams.set(key, value);
   elements['#existing-url'].value = savedWidget.toString();
   elements['#load-widget'].listeners.click();
   assert.equal(elements['#text'].value, 'Today <subs_today> & <script>');
@@ -806,6 +816,7 @@ test('builder uses the connected channel only for subscription values', async ()
   assert.equal(elements['#small-first'].checked, true);
   assert.equal(elements['#bump'].checked, true);
   assert.equal(elements['#font'].value, 'serif');
+  assert.equal(elements['#gifts-msg'].value, '{name} gave {amount}');
   assert.equal(elements['#background'].value, 'ink');
   assert.equal(elements['#bg-color'].value, '#123456');
   assert.equal(elements['#animate-background'].checked, false);
