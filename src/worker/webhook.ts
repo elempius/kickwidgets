@@ -92,10 +92,12 @@ export async function webhook(request: Request, env: Env): Promise<Response> {
   const occurred = Date.parse(String(payload.created_at));
   if (!Number.isFinite(occurred) || amount < 1) return new Response('Invalid event', { status: 400 });
 
+  // A renewal's created_at is the original subscription start, so count the receipt time instead.
+  const receivedAt = Date.now();
   const result = await env.DB.prepare(
     'INSERT OR IGNORE INTO channel_subscription_events (id, broadcaster_id, occurred_at, amount) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM connected_channels WHERE broadcaster_id = ?)',
   )
-    .bind(request.headers.get('Kick-Event-Message-Id'), id, occurred, amount, id)
+    .bind(request.headers.get('Kick-Event-Message-Id'), id, receivedAt, amount, id)
     .run();
 
   if (result.meta.changes > 0 && type) {
