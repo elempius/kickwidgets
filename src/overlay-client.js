@@ -1,5 +1,5 @@
 const settings=parseWidgetSettings(new URLSearchParams(location.search)),{channel,text,effect,background,animateBackground,speed,smallFirst,bump}=settings;
-document.documentElement.style.setProperty('--accent','#'+settings.color);if(settings.backgroundColor)document.documentElement.style.setProperty('--background-color','#'+settings.backgroundColor);
+document.documentElement.style.setProperty('--accent','#'+settings.color);document.documentElement.style.setProperty('--font',fontFamily(settings.font));if(settings.backgroundColor)document.documentElement.style.setProperty('--background-color','#'+settings.backgroundColor);
 let values={'<subs_total>':'—','<subs_today>':'—','<subs_stream>':'—'},previous=null;
 function bumpWidget(){const stage=document.querySelector('.stage');stage.classList.remove('bump');void stage.offsetWidth;stage.classList.add('bump')}
 function show(){renderWidget(text.replace(/<subs_(?:total|today|stream)>/g,t=>formatValue(values[t])),effect,background,animateBackground,speed,smallFirst);if(bump&&previous&&['<subs_total>','<subs_today>','<subs_stream>'].some(token=>text.includes(token)&&typeof values[token]==='number'&&typeof previous[token]==='number'&&values[token]>previous[token]))bumpWidget();previous={...values}}

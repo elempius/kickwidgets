@@ -8,6 +8,7 @@ Animated text widgets for Kick streams. Add your own text, include live subscrip
 
 - Live subscription counts and preview
 - Text effects with adjustable speed and color
+- Font presets, plus any font family installed on the OBS computer
 - Bump animation when a shown count increases (opt-in; preview it with the play icon)
 - Optional animated or static backgrounds with their own color
 - Shareable URLs for OBS Browser Sources
@@ -16,7 +17,7 @@ Animated text widgets for Kick streams. Add your own text, include live subscrip
 ## Get started
 
 1. Open the [builder](https://kickwidgets.elempius.workers.dev/) and log in with Kick if you want subscription values. Plain text doesn't require a login.
-2. Write your text and choose an effect, colors, and an optional background. Press Enter to stack lines, for example a label above a number, then enable **Small first line** to shrink the label.
+2. Write your text and choose an effect, colors, and an optional background. Press Enter to stack lines, for example a label above a number, then enable **Small first line** to shrink the label. Custom fonts must already be installed on the computer running OBS.
 3. Copy the generated URL into a **Browser Source** in OBS. Adjust the source dimensions to fit.
 
 Create a separate URL for each text element. To edit one later, open **Edit an existing widget** in the builder and paste its OBS URL, or pick it from **Recent widgets** (saved only in that browser). For subscription widgets, connect the same Kick channel first. After changing settings, copy the new URL into OBS.

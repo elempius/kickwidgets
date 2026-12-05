@@ -10,6 +10,20 @@
   }
   const durations = __WIDGET_DURATIONS__, speeds = __WIDGET_SPEEDS__, delays = { cascade: 38, wave: 65, scatter: 35 };
   const effects = __WIDGET_EFFECTS__, backgrounds = __WIDGET_BACKGROUNDS__;
+  const fonts = {
+    grotesk: '"Space Grotesk", "Segoe UI", sans-serif',
+    system: 'system-ui, "Segoe UI", sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, "SFMono-Regular", Menlo, monospace'
+  };
+  window.fontFamily = value => {
+    const raw = typeof value === 'string' ? value.trim() : '';
+    if (raw.startsWith('custom:')) {
+      const family = raw.slice(7).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120).trim();
+      return family || fonts.grotesk;
+    }
+    return fonts[raw] || fonts.grotesk;
+  };
   window.parseWidgetSettings = params => {
     const color = params.get('color'), backgroundColor = params.get('bgcolor'), rate = Number(params.get('speed'));
     return {
@@ -22,6 +36,7 @@
       animateBackground: params.get('bgmotion') !== '0',
       smallFirst: params.get('small') === '1',
       bump: params.get('bump') === '1',
+      font: (params.get('font') || 'grotesk').slice(0, 130),
       speed: speeds.includes(rate) ? rate : 1
     };
   };

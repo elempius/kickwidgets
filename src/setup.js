@@ -25,6 +25,8 @@ ${widgetCss}
 <label for="text">Widget text<textarea id="text" maxlength="120" rows="2" spellcheck="false">Subs: &lt;subs_total&gt;</textarea></label>
 <div class="tokens" aria-label="Insert subscription value"><button class="action" type="button" data-token="&lt;subs_total&gt;">Active subscribers</button><button class="action" type="button" data-token="&lt;subs_today&gt;">Today</button><button class="action" type="button" data-token="&lt;subs_stream&gt;">This stream</button></div>
 <label for="effect">Text effect<select id="effect">${effects.map(effect => `<option value="${effect}">${effect === 'wave' ? 'Soft wave' : effect.replace(/^./, c => c.toUpperCase())}</option>`).join('')}</select></label>
+<label for="font">Font<select id="font"><option value="grotesk">Space Grotesk</option><option value="system">System</option><option value="serif">Serif</option><option value="mono">Monospace</option><option value="custom">Custom…</option></select></label>
+<label for="custom-font" id="custom-font-row" hidden>Custom font family<input id="custom-font" maxlength="120" placeholder="Bebas Neue, sans-serif" autocomplete="off" spellcheck="false"></label>
 <label for="speed"><span class="speed-heading">Text animation speed <output id="speed-value" for="speed">1×</output></span><input id="speed" type="range" min="0.5" max="2" step="0.25" value="1" aria-valuetext="Normal speed"></label>
 <fieldset class="option-grid"><legend>Options</legend><label class="option"><input id="small-first" type="checkbox">Small first line</label><label class="option"><input id="bump" type="checkbox">Bump when a count increases</label></fieldset>
 ${colorField('', 'Text color', 'var(--accent)')}
