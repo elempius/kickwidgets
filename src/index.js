@@ -155,6 +155,7 @@ async function webhook(request, env) {
     if (!Number.isSafeInteger(amount) || amount < 1 || !Number.isFinite(occurred)) return new Response('Invalid event', { status: 400 });
     const connected = await env.DB.prepare('SELECT broadcaster_id FROM connected_channels WHERE broadcaster_id = ?').bind(broadcasterId).first();
     if (!connected) return new Response('OK');
+    console.log({ event: 'webhook_event', type: 'kicks.gifted', amount, broadcaster_id: broadcasterId });
     const latest = { type: 'kicks', name: cleanName(payload.sender?.username) || 'Anonymous', amount, at: occurred };
     try {
       const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ latest }), signal: timed() });
@@ -171,6 +172,7 @@ async function webhook(request, env) {
   const result = await env.DB.prepare('INSERT OR IGNORE INTO channel_subscription_events (id, broadcaster_id, occurred_at, amount) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM connected_channels WHERE broadcaster_id = ?)')
     .bind(request.headers.get('Kick-Event-Message-Id'), broadcasterId, occurred, amount, broadcasterId).run();
   if (result.meta.changes > 0) {
+    console.log({ event: 'webhook_event', type, amount, broadcaster_id: broadcasterId });
     try {
       const latest = latestEvent(type, payload, occurred);
       const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ latest }), signal: timed() });

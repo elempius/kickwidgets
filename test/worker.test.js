@@ -208,6 +208,20 @@ test('connects the owner and isolates verified events by channel', async () => {
     const withKicks = await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&latest=1'), env)).json();
     assert.equal(withKicks.latest, 'Alice gifted 500 kicks');
 
+    const logs = [], originalLog = console.log;
+    console.log = entry => logs.push(entry);
+    try {
+      assert.equal((await send('8', 'channel.subscription.new', payload)).status, 200);
+      assert.equal((await send('9', 'channel.subscription.gifts', { ...payload, giftees: [{}, {}, {}, {}, {}] })).status, 200);
+      assert.equal((await send('10', 'kicks.gifted', { broadcaster: { user_id: 123 }, sender: { username: 'Alice' }, gift: { amount: 500 }, created_at: new Date(Date.now() + 20).toISOString() })).status, 200);
+    } finally { console.log = originalLog; }
+    assert.deepEqual(logs.map(({ type, amount }) => ({ type, amount })), [
+      { type: 'channel.subscription.new', amount: 1 },
+      { type: 'channel.subscription.gifts', amount: 5 },
+      { type: 'kicks.gifted', amount: 500 }
+    ]);
+    assert.ok(!JSON.stringify(logs).includes('Alice'));
+
     subscriptionFails = true;
     const originalError2 = console.error;
     console.error = () => {};
