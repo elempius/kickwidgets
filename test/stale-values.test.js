@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { liveValuesScript } from '../src/live-values.js';
+import { readFileSync } from 'node:fs';
+
+const liveValuesScript = readFileSync(new URL('../src/live-values-client.js', import.meta.url), 'utf8');
 
 function harness(initialTime, storage = new Map(), blocked = false) {
   let now = initialTime, response = { connected: true, active: 10, today: 3, stream: 4, live: true }, fail = false, hang = false;

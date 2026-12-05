@@ -1,0 +1,54 @@
+(() => {
+  const stage = document.querySelector('.stage');
+  const sample = stage.querySelector('.sample');
+  const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  function fit() {
+    sample.style.fontSize = '';
+    if (sample.clientWidth && sample.scrollWidth > sample.clientWidth) {
+      sample.style.fontSize = (parseFloat(getComputedStyle(sample).fontSize) * sample.clientWidth / sample.scrollWidth) + 'px';
+    }
+  }
+  const durations = __WIDGET_DURATIONS__, speeds = __WIDGET_SPEEDS__, delays = { cascade: 38, wave: 65, scatter: 35 };
+  const effects = __WIDGET_EFFECTS__, backgrounds = __WIDGET_BACKGROUNDS__;
+  window.parseWidgetSettings = params => {
+    const color = params.get('color'), backgroundColor = params.get('bgcolor'), rate = Number(params.get('speed'));
+    return {
+      channel: params.get('channel') || '',
+      text: (params.has('text') ? params.get('text') : 'Subs: <subs_total>').slice(0, 120),
+      effect: effects.includes(params.get('effect')) ? params.get('effect') : 'shimmer',
+      background: backgrounds.includes(params.get('background')) ? params.get('background') : 'none',
+      color: /^[0-9a-f]{6}$/i.test(color || '') ? color : '39ff14',
+      backgroundColor: /^[0-9a-f]{6}$/i.test(backgroundColor || '') ? backgroundColor : '',
+      animateBackground: params.get('bgmotion') !== '0',
+      speed: speeds.includes(rate) ? rate : 1
+    };
+  };
+  window.renderWidget = (text, effect, background = 'none', animateBackground = true, speed = 1) => {
+    const rate = speeds.includes(Number(speed)) ? Number(speed) : 1;
+    stage.dataset.backgroundMotion = animateBackground ? 'on' : 'off';
+    stage.style.setProperty('--text-duration', ((durations[effect] || durations.shimmer) / rate) + 's');
+    stage.style.setProperty('--glyph-delay', ((delays[effect] || 0) / rate) + 'ms');
+    if (stage.dataset.effect === effect && stage.dataset.background === background && sample.dataset.text === text) return;
+    stage.dataset.effect = effect;
+    stage.dataset.background = background;
+    sample.dataset.text = text;
+    stage.setAttribute('aria-label', text || 'Empty text');
+    const chars = segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
+    if (['cascade', 'wave', 'scatter'].includes(effect)) {
+      sample.replaceChildren();
+      chars.forEach((char, i) => {
+        const glyph = document.createElement('span');
+        glyph.className = 'glyph';
+        glyph.style.setProperty('--i', i);
+        glyph.textContent = char;
+        sample.append(glyph);
+      });
+    } else {
+      sample.textContent = text;
+      sample.style.setProperty('--steps', Math.max(1, chars.length));
+    }
+    fit();
+  };
+  window.addEventListener('resize', fit);
+  document.fonts.ready.then(fit);
+})();

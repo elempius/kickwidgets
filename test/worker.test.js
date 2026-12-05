@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import worker from '../src/index.js';
 import { LiveUpdates } from '../src/live.js';
-import { liveValuesScript } from '../src/live-values.js';
+import { readFileSync } from 'node:fs';
+
+const liveValuesScript = readFileSync(new URL('../src/live-values-client.js', import.meta.url), 'utf8');
 
 test('connects the owner and isolates verified events by channel', async () => {
   const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const publicKey = Buffer.from(await crypto.subtle.exportKey('spki', keys.publicKey)).toString('base64');
   const events = new Map(), channels = new Map();
-  let start = Date.now() - 60000, live = true, activeCount = 12, giftedCount = 3, picture = 'https://example.com/avatar.png', notificationFails = false, tokenStatus = 200, channelStatus = 200, databaseFails = false;
+  let start = Date.now() - 60000, live = true, activeCount = 12, giftedCount = 3, picture = 'https://files.kick.com/avatar.png', notificationFails = false, tokenStatus = 200, channelStatus = 200, databaseFails = false, keyStatus = 200, keyFetches = 0, tokenFetches = 0;
   const db = { prepare(sql) { return { bind(...args) { return {
     async run() {
       if (sql.startsWith('INSERT INTO connected_channels')) {
@@ -44,15 +46,20 @@ test('connects the owner and isolates verified events by channel', async () => {
   let challenge;
   globalThis.fetch = async (url, options = {}) => {
     if (url.includes('/oauth/token')) {
+      tokenFetches++;
       if (tokenStatus === 0) throw new Error('PRIVATE_NETWORK_DETAIL');
       if (tokenStatus !== 200) return new Response('PRIVATE_TOKEN_RESPONSE', { status: tokenStatus });
       if (options.body.get('grant_type') === 'authorization_code') {
         const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(options.body.get('code_verifier')));
         assert.equal(Buffer.from(digest).toString('base64url'), challenge);
       }
-      return Response.json({ access_token: 'token' });
+      return Response.json({ access_token: 'token', expires_in: 3600 });
     }
-    if (url.includes('/public-key')) return Response.json({ data: { public_key: `-----BEGIN PUBLIC KEY-----\n${publicKey}\n-----END PUBLIC KEY-----` } });
+    if (url.includes('/public-key')) {
+      keyFetches++;
+      if (keyStatus !== 200) return new Response('PRIVATE_KEY_RESPONSE', { status: keyStatus });
+      return Response.json({ data: { public_key: `-----BEGIN PUBLIC KEY-----\n${publicKey}\n-----END PUBLIC KEY-----` } });
+    }
     if (url.includes('/events/subscriptions')) return Response.json({ data: options.method === 'POST' ? JSON.parse(options.body).events.map(e => ({ ...e, subscription_id: e.name })) : [] });
     if (url.includes('/users?id=')) return Response.json({ data: [{ user_id: 123, profile_picture: picture }] });
     if (url.includes('/channels')) {
@@ -113,10 +120,12 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.match(setup, /id="connect" class="reconnect"[^>]*aria-label="Reconnect Kick channel"/);
     assert.equal((setup.match(/id="connect"/g) || []).length, 1);
     const avatarRequest = new Request('https://example.com/api/avatar', { headers: { Cookie: lastChannelCookie.split(';')[0] } });
-    assert.deepEqual(await (await worker.fetch(avatarRequest, env)).json(), { url: 'https://example.com/avatar.png' });
+    assert.deepEqual(await (await worker.fetch(avatarRequest, env)).json(), { url: 'https://files.kick.com/avatar.png' });
     picture = 'javascript:alert(1)';
     assert.deepEqual(await (await worker.fetch(avatarRequest, env)).json(), { url: null });
-    picture = 'https://example.com/avatar.png';
+    picture = 'https://evil.example/avatar.png';
+    assert.deepEqual(await (await worker.fetch(avatarRequest, env)).json(), { url: null });
+    picture = 'https://files.kick.com/avatar.png';
     assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/avatar'), env)).json(), { url: null });
     const badCookie = await (await worker.fetch(new Request('https://example.com/', { headers: { Cookie: '__Host-kick-last-channel=<img>' } }), env)).text();
     assert.match(badCookie, /id="connect" class="action login"[^>]*>Log in with Kick<\/a>/);
@@ -125,10 +134,13 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.match(unknown, /id="connect" class="action login"[^>]*>Log in with Kick<\/a>/);
     const payload = { broadcaster: { user_id: 123 }, subscriber: { user_id: 456 }, created_at: new Date(Date.now() + 20).toISOString() };
     assert.equal((await send('1', 'channel.subscription.new', payload)).status, 200);
+    assert.equal(keyFetches, 1);
     assert.equal((await send('1', 'channel.subscription.new', payload)).status, 200);
+    assert.equal(keyFetches, 1);
     assert.equal((await send('2', 'channel.subscription.gifts', { ...payload, giftees: [{}, {}, {}] })).status, 200);
     assert.equal((await send('3', 'channel.subscription.renewal', payload)).status, 200);
     assert.equal((await send('4', 'channel.subscription.new', payload, true)).status, 401);
+    assert.equal(keyFetches, 1);
     assert.equal((await send('5', 'channel.subscription.new', { ...payload, broadcaster: { user_id: 999 } })).status, 200);
     assert.deepEqual(notifications, ['123', '123', '123']);
     assert.equal((await worker.fetch(new Request('https://example.com/api/live?channel=streamer'), env)).status, 426);
@@ -137,8 +149,11 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.equal(upgrades[0].id, '123');
     await new Promise(resolve => setTimeout(resolve, 25));
     assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=Streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 5, live: true });
+    const fetchesAfterFirstCounts = tokenFetches;
+    assert.ok(fetchesAfterFirstCounts >= 1);
     start = Date.now() + 1000; giftedCount = undefined;
     assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 0, live: true });
+    assert.equal(tokenFetches, fetchesAfterFirstCounts);
     activeCount = undefined;
     const warnings = [], originalWarn = console.warn;
     console.warn = entry => warnings.push(entry);
@@ -151,13 +166,13 @@ test('connects the owner and isolates verified events by channel', async () => {
     console.error = entry => errors.push(entry);
     try {
       tokenStatus = 429;
-      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), { ...env, KICK_CLIENT_ID: 'id-429' })).status, 503);
       tokenStatus = 0;
-      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), { ...env, KICK_CLIENT_ID: 'id-net' })).status, 503);
       tokenStatus = 200; channelStatus = 503;
-      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), { ...env, KICK_CLIENT_ID: 'id-http' })).status, 503);
       channelStatus = 200; databaseFails = true;
-      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), { ...env, KICK_CLIENT_ID: 'id-db' })).status, 503);
       databaseFails = false; notificationFails = true;
       assert.equal((await send('6', 'channel.subscription.new', payload)).status, 200);
     } finally { console.error = originalError; }
@@ -168,6 +183,26 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.ok(!JSON.stringify(errors).includes('PRIVATE_'));
     assert.ok(events.has('6'));
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test('rejects events when Kick public key is unavailable without logging secrets', async () => {
+  const originalFetch = globalThis.fetch, errors = [], originalError = console.error;
+  globalThis.fetch = async url => {
+    assert.match(String(url), /public-key/);
+    return new Response('PRIVATE_KEY_RESPONSE', { status: 500 });
+  };
+  console.error = entry => errors.push(entry);
+  try {
+    const response = await worker.fetch(new Request('https://example.com/webhook', { method: 'POST', body: '{}', headers: {
+      'Kick-Event-Message-Id': 'id', 'Kick-Event-Message-Timestamp': 'now', 'Kick-Event-Signature': 'sig'
+    } }), {});
+    assert.equal(response.status, 503);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalError;
+  }
+  assert.ok(errors.length >= 1);
+  assert.ok(!JSON.stringify(errors).includes('PRIVATE_KEY_RESPONSE'));
 });
 
 test('renders placeholders as text, including today, without interpreting HTML', async () => {
@@ -334,6 +369,22 @@ test('live updates broadcast to connected widgets and cap connections', async ()
   assert.equal((await object.fetch(new Request('https://live.internal/notify'))).status, 426);
   const full = new LiveUpdates({ getWebSockets: () => Array(100).fill({}) });
   assert.equal((await full.fetch(new Request('https://live.internal/api/live', { headers: { Upgrade: 'websocket' } }))).status, 503);
+  const socketsFrom = ip => Array(10).fill({ deserializeAttachment: () => ({ ip }) });
+  const perIp = new LiveUpdates({ getWebSockets: () => socketsFrom('1.2.3.4') });
+  const upgrade = ip => new Request('https://live.internal/api/live', { headers: { Upgrade: 'websocket', 'CF-Connecting-IP': ip } });
+  assert.equal((await perIp.fetch(upgrade('1.2.3.4'))).status, 503);
+  const accepted = [];
+  const originalPair = globalThis.WebSocketPair, NativeResponse = globalThis.Response;
+  globalThis.WebSocketPair = class { constructor() { this[0] = {}; this[1] = { serializeAttachment() {} }; } };
+  globalThis.Response = class extends NativeResponse { constructor(body, init) { if (init?.status === 101) return { status: 101 }; super(body, init); } };
+  try {
+    const allowed = new LiveUpdates({ getWebSockets: () => socketsFrom('1.2.3.4'), acceptWebSocket: socket => accepted.push(socket) });
+    assert.equal((await allowed.fetch(upgrade('5.6.7.8'))).status, 101);
+    assert.equal(accepted.length, 1);
+  } finally {
+    globalThis.Response = NativeResponse;
+    if (originalPair) globalThis.WebSocketPair = originalPair; else delete globalThis.WebSocketPair;
+  }
   let closeCode;
   await object.webSocketClose({ close: code => { closeCode = code; } }, 1005);
   assert.equal(closeCode, 1000);

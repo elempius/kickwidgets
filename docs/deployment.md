@@ -63,9 +63,14 @@ npx wrangler@4 dev
 
 Plain-text widgets can be developed locally. Testing real Kick authorization and webhooks also requires a properly configured public HTTPS callback and webhook endpoint.
 
+Page styles live in `src/*.css` and browser scripts in `src/*-client.js`. Wrangler loads them as text modules; `npm test` uses `tools/text-loader.mjs` to do the same under `node:test`.
+
 ## Operational notes
 
 - A channel owner authorizes the app. The Worker subscribes to Kick's new-subscription, renewal, and gift events, and verifies incoming webhook signatures.
 - Durable Objects send updates to open widgets and previews. Up to 100 simultaneous live connections are supported per channel; additional connections use the 30-second fallback.
 - Cloudflare free-tier limits apply. If Kick disables a subscription after repeated delivery failures, resolve the failure and reconnect the channel.
+- The Worker caches its Kick app token until shortly before expiry and caches Kick's public signing key for an hour, so a burst of requests does not multiply calls to Kick. All Kick requests time out after 5 seconds.
+- Widget live connections are capped at 10 per IP address and 100 per channel; extra connections fall back to 30-second polling.
+- Account avatars are only passed to browsers when Kick hosts them on `kick.com`.
 - Workers Logs are enabled for all invocations. Query strings are redacted to avoid retaining OAuth codes and widget text. Count failures log the channel, failure stage, reason, and HTTP status when available; they do not log credentials or response bodies. Browser-side timeouts also appear in the browser console and may not reach Workers Logs. View logs under the Worker's **Observability** tab or with `npx wrangler@4 tail`. Cloudflare log limits and pricing apply.

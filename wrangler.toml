@@ -2,6 +2,12 @@ name = "kickwidgets"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# Load page styles and browser scripts as strings, not as JS or asset modules.
+[[rules]]
+type = "Text"
+globs = ["**/*.css", "**/*-client.js"]
+fallthrough = true
+
 [observability]
 enabled = true
 redact_query_string = true

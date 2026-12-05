@@ -17,7 +17,7 @@ export function connectionError(request, reason) {
 }
 
 async function api(url, options) {
-  const response = await fetch(url, options);
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(`Kick request failed (${response.status})`);
   return response.json();
 }

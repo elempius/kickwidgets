@@ -1,10 +1,19 @@
 import { connect, connectionError } from './connect.js';
 import { lastChannel, setupPage } from './setup.js';
+import overlayCss from './overlay.css';
+import overlayClient from './overlay-client.js';
 import { widgetArt, widgetCss, widgetScript } from './widget.js';
-import { liveValuesScript } from './live-values.js';
+import liveValuesClient from './live-values-client.js';
 export { LiveUpdates } from './live.js';
 
+const liveValuesScript = liveValuesClient.trimEnd();
+
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+const REQUEST_TIMEOUT_MS = 5000;
+const tokenCache = new Map();
+const keyCache = new Map();
+const appKey = env => env.KICK_CLIENT_ID || 'default';
+const timed = () => AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 
 class KickRequestError extends Error {
   constructor(stage, reason, status = null) {
@@ -17,7 +26,7 @@ class KickRequestError extends Error {
 
 async function kickJson(url, options, stage) {
   let response;
-  try { response = await fetch(url, options); }
+  try { response = await fetch(url, { ...options, signal: timed() }); }
   catch { throw new KickRequestError(stage, 'network'); }
   if (!response.ok) throw new KickRequestError(stage, 'http', response.status);
   try { return await response.json(); }
@@ -25,12 +34,16 @@ async function kickJson(url, options, stage) {
 }
 
 async function kickToken(env) {
+  const cached = tokenCache.get(appKey(env));
+  if (cached && cached.expiresAt > Date.now()) return cached.token;
   const data = await kickJson('https://id.kick.com/oauth/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.KICK_CLIENT_ID, client_secret: env.KICK_CLIENT_SECRET })
   }, 'token');
   if (typeof data?.access_token !== 'string' || !data.access_token) throw new KickRequestError('token', 'missing_token');
+  const seconds = Number(data.expires_in);
+  if (Number.isFinite(seconds) && seconds > 120) tokenCache.set(appKey(env), { token: data.access_token, expiresAt: Date.now() + (seconds - 60) * 1000 });
   return data.access_token;
 }
 
@@ -53,13 +66,14 @@ async function accountAvatar(request, env) {
   const connection = await channelConnection(env, slug);
   if (!connection?.ready) return { url: null };
   const token = await kickToken(env);
-  const response = await fetch(`https://api.kick.com/public/v1/users?id=${connection.broadcaster_id}`, { headers: { Authorization: `Bearer ${token}` } });
+  const response = await fetch(`https://api.kick.com/public/v1/users?id=${connection.broadcaster_id}`, { headers: { Authorization: `Bearer ${token}` }, signal: timed() });
   if (!response.ok) throw new Error('Kick user request failed');
   const user = (await response.json()).data?.[0];
   if (user?.user_id !== connection.broadcaster_id || typeof user.profile_picture !== 'string' || user.profile_picture.length > 2048) return { url: null };
   try {
     const url = new URL(user.profile_picture);
-    return { url: url.protocol === 'https:' && !url.username && !url.password ? url.href : null };
+    const kickHost = url.hostname === 'kick.com' || url.hostname.endsWith('.kick.com');
+    return { url: url.protocol === 'https:' && !url.username && !url.password && kickHost ? url.href : null };
   } catch { return { url: null }; }
 }
 
@@ -67,16 +81,24 @@ function decode64(value) {
   return Uint8Array.from(atob(value), c => c.charCodeAt(0));
 }
 
-async function verify(request, body) {
+async function publicKey(env) {
+  const cached = keyCache.get(appKey(env));
+  if (cached && Date.now() - cached.at < 3600_000) return { key: cached.key, at: cached.at, cached: true };
+  const response = await fetch('https://api.kick.com/public/v1/public-key', { signal: timed() });
+  if (!response.ok) throw new Error('Kick public key request failed');
+  const { data } = await response.json();
+  if (typeof data?.public_key !== 'string') throw new Error('Kick public key missing');
+  const pem = data.public_key.replace(/-----[^-]+-----|\s/g, '');
+  const key = await crypto.subtle.importKey('spki', decode64(pem), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const at = Date.now();
+  keyCache.set(appKey(env), { key, at });
+  return { key, at, cached: false };
+}
+
+async function signatureMatches(key, request, body) {
   const id = request.headers.get('Kick-Event-Message-Id');
   const timestamp = request.headers.get('Kick-Event-Message-Timestamp');
   const signature = request.headers.get('Kick-Event-Signature');
-  if (!id || !timestamp || !signature) return false;
-  const response = await fetch('https://api.kick.com/public/v1/public-key');
-  if (!response.ok) throw new Error('Kick public key request failed');
-  const { data } = await response.json();
-  const pem = data.public_key.replace(/-----[^-]+-----|\s/g, '');
-  const key = await crypto.subtle.importKey('spki', decode64(pem), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
   try {
     return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode64(signature), new TextEncoder().encode(`${id}.${timestamp}.${body}`));
   } catch {
@@ -84,11 +106,22 @@ async function verify(request, body) {
   }
 }
 
+async function verify(request, body, env) {
+  if (!['Kick-Event-Message-Id', 'Kick-Event-Message-Timestamp', 'Kick-Event-Signature'].every(name => request.headers.get(name))) return false;
+  const first = await publicKey(env);
+  if (await signatureMatches(first.key, request, body)) return true;
+  // Only suspect rotation for a cache older than five minutes, so forged posts cannot force refetches.
+  if (!first.cached || Date.now() - first.at < 300_000) return false;
+  keyCache.delete(appKey(env));
+  const second = await publicKey(env);
+  return await signatureMatches(second.key, request, body);
+}
+
 async function webhook(request, env) {
   if (Number(request.headers.get('content-length')) > 65536) return new Response('Too large', { status: 413 });
   const body = await request.text();
   if (new TextEncoder().encode(body).length > 65536) return new Response('Too large', { status: 413 });
-  if (!await verify(request, body)) return new Response('Invalid signature', { status: 401 });
+  if (!await verify(request, body, env)) return new Response('Invalid signature', { status: 401 });
   let payload;
   try { payload = JSON.parse(body); } catch { return new Response('Invalid JSON', { status: 400 }); }
   const broadcasterId = payload.broadcaster?.user_id;
@@ -104,7 +137,7 @@ async function webhook(request, env) {
     .bind(request.headers.get('Kick-Event-Message-Id'), broadcasterId, occurred, amount, broadcasterId).run();
   if (result.meta.changes > 0) {
     try {
-      const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST' });
+      const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST', signal: timed() });
       if (!response.ok) throw new Error('Live notification failed');
     } catch { console.error({ event: 'live_notification_failed', broadcaster_id: broadcasterId }); }
   }
@@ -166,6 +199,7 @@ export default {
         if (!Number.isSafeInteger(dayStart) || dayStart > now || dayStart < now - 26 * 60 * 60 * 1000) return json({ error: 'Invalid day start' }, 400);
         try { return json(await counts(env, slug, dayStart)); }
         catch (error) {
+          if (error instanceof KickRequestError && error.status === 401) tokenCache.delete(appKey(env));
           const detail = error instanceof KickRequestError ? { stage: error.stage, reason: error.reason, status: error.status } : { stage: 'internal', reason: 'unexpected', status: null };
           console.error({ event: 'count_refresh_failed', channel: slug, ...detail });
           return json({ error: 'Service unavailable' }, 503);
@@ -183,10 +217,6 @@ export default {
 const overlay = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KickWidgets</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<style>:root{--accent:#39ff14}*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;background:transparent}.stage{width:100%;height:100%;padding:8px}.stale-indicator{position:fixed;right:4px;bottom:4px;z-index:2;padding:1px 4px;background:rgba(0,0,0,.85);color:#ffe08a;font:700 10px/1.4 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none}${widgetCss}</style></head><body><main class="stage" role="img">${widgetArt}</main><span id="stale-indicator" class="stale-indicator" role="status" aria-live="polite" hidden>Stale</span><script>${widgetScript}${liveValuesScript}
-const settings=parseWidgetSettings(new URLSearchParams(location.search)),{channel,text,effect,background,animateBackground,speed}=settings;
-document.documentElement.style.setProperty('--accent','#'+settings.color);if(settings.backgroundColor)document.documentElement.style.setProperty('--background-color','#'+settings.backgroundColor);
-let values={'<subs_total>':'—','<subs_today>':'—','<subs_stream>':'—'};
-function show(){renderWidget(text.replace(/<subs_(?:total|today|stream)>/g,t=>values[t]),effect,background,animateBackground,speed)}
-const staleIndicator=document.querySelector('#stale-indicator');const live=createLiveValues((next,state,details)=>{values=next;staleIndicator.hidden=!details.stale.some(token=>text.includes(token));show()});show();live.set(channel,/<subs_(?:total|today|stream)>/.test(text));
+<style>:root{--accent:#39ff14}*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;background:transparent}.stage{width:100%;height:100%;padding:8px}${overlayCss}${widgetCss}</style></head><body><main class="stage" role="img">${widgetArt}</main><span id="stale-indicator" class="stale-indicator" role="status" aria-live="polite" hidden>Stale</span><script>${widgetScript}${liveValuesScript}
+${overlayClient.trimEnd()}
 </script></body></html>`;

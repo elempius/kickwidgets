@@ -1,4 +1,4 @@
-export const liveValuesScript = `(() => {
+(() => {
   const tokens = ['<subs_total>', '<subs_today>', '<subs_stream>'];
   const ttl = 60000;
   const empty = () => Object.fromEntries(tokens.map(token => [token, '—']));
@@ -170,4 +170,4 @@ export const liveValuesScript = `(() => {
     }
     return { set };
   };
-})();`;
+})();
