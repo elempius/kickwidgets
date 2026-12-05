@@ -633,6 +633,9 @@ it('live updates broadcast to connected widgets and cap connections', async () =
   storage.set('latest', { type: 'gifts', name: 'Dave', amount: 1, at: Date.now() - 25 * 60 * 60 * 1000 });
   expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest).toBe(null);
 
+  storage.set('latest', { type: 'kicks', name: 'Small', amount: 1, at: Date.now() });
+  expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest).toBe(null);
+
   const legacy = new Map<string, LatestEvent>([
     ['latest:new', { type: 'new', name: 'Bob', at: Date.now() - 60_000 }],
     ['latest:gifts', { type: 'gifts', name: 'Alice', amount: 2, at: Date.now() - 10_000 }],

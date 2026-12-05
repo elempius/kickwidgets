@@ -1,4 +1,4 @@
-import type { LatestEvent } from '../shared/types';
+import { MIN_KICKS_GIFT, type LatestEvent } from '../shared/types';
 import type { Env } from './env';
 import { timed } from './http';
 import { verify } from './kick';
@@ -13,8 +13,6 @@ interface WebhookPayload {
   duration?: unknown;
   created_at?: unknown;
 }
-
-const MIN_KICKS_GIFT = 100;
 
 const cleanName = (value: unknown): string =>
   typeof value === 'string'

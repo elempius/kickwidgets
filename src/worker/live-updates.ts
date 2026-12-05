@@ -1,4 +1,4 @@
-import { EVENT_TYPES, type LatestEvent } from '../shared/types';
+import { EVENT_TYPES, MIN_KICKS_GIFT, type LatestEvent } from '../shared/types';
 
 // A browser tab gets one widget, so ten sockets per IP leaves room for reloads and multiple sources.
 const PER_IP_LIMIT = 10;
@@ -19,7 +19,13 @@ const socketIp = (socket: WebSocket): string => {
 const isLatest = (value: unknown): value is LatestEvent => {
   if (!value || typeof value !== 'object') return false;
   const event = value as LatestEvent;
-  return TYPES.includes(event.type) && typeof event.name === 'string' && event.name.length <= 40 && Number.isFinite(event.at);
+  return (
+    TYPES.includes(event.type) &&
+    typeof event.name === 'string' &&
+    event.name.length <= 40 &&
+    Number.isFinite(event.at) &&
+    (event.type !== 'kicks' || (event.amount ?? 0) >= MIN_KICKS_GIFT)
+  );
 };
 
 export class LiveUpdates implements DurableObject {
@@ -74,7 +80,7 @@ export class LiveUpdates implements DurableObject {
     try {
       const stored = await this.state.storage.get<LatestEvent>(LATEST_KEY);
       if (stored) {
-        if (Number.isFinite(stored.at) && Date.now() - stored.at < TTL) return stored;
+        if (isLatest(stored) && Date.now() - stored.at < TTL) return stored;
         await this.state.storage.delete(LATEST_KEY);
         return null;
       }
@@ -84,7 +90,7 @@ export class LiveUpdates implements DurableObject {
         const legacy = await this.state.storage.get<LatestEvent>(`latest:${type}`);
         if (!legacy) continue;
         await this.state.storage.delete(`latest:${type}`);
-        if (Number.isFinite(legacy.at) && Date.now() - legacy.at < TTL && (!newest || legacy.at > newest.at)) {
+        if (isLatest(legacy) && Date.now() - legacy.at < TTL && (!newest || legacy.at > newest.at)) {
           newest = legacy;
         }
       }

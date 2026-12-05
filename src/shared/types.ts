@@ -25,6 +25,7 @@ export type WidgetKind = 'text' | 'event';
 export type FontPreset = (typeof FONT_PRESETS)[number];
 
 export const DEFAULT_COLOR = '39ff14';
+export const MIN_KICKS_GIFT = 100;
 export const DEFAULT_TEXT = 'Subs: <subs_total>';
 export const EVENT_TEXT = '<last_event>';
 
