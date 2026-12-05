@@ -11,7 +11,7 @@ test('connects the owner and isolates verified events by channel', async () => {
   const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const publicKey = Buffer.from(await crypto.subtle.exportKey('spki', keys.publicKey)).toString('base64');
   const events = new Map(), channels = new Map();
-  let start = Date.now() - 60000, live = true, activeCount = 12, giftedCount = 3, picture = 'https://files.kick.com/avatar.png', notificationFails = false, tokenStatus = 200, channelStatus = 200, databaseFails = false, keyStatus = 200, keyFetches = 0, tokenFetches = 0;
+  let start = Date.now() - 60000, live = true, activeCount = 12, giftedCount = 3, picture = 'https://files.kick.com/avatar.png', notificationFails = false, tokenStatus = 200, channelStatus = 200, databaseFails = false, keyStatus = 200, keyFetches = 0, tokenFetches = 0, subscriptionFails = false;
   const db = { prepare(sql) { return { bind(...args) { return {
     async run() {
       if (sql.startsWith('INSERT INTO connected_channels')) {
@@ -62,7 +62,10 @@ test('connects the owner and isolates verified events by channel', async () => {
       if (keyStatus !== 200) return new Response('PRIVATE_KEY_RESPONSE', { status: keyStatus });
       return Response.json({ data: { public_key: `-----BEGIN PUBLIC KEY-----\n${publicKey}\n-----END PUBLIC KEY-----` } });
     }
-    if (url.includes('/events/subscriptions')) return Response.json({ data: options.method === 'POST' ? JSON.parse(options.body).events.map(e => ({ ...e, subscription_id: e.name })) : [] });
+    if (url.includes('/events/subscriptions')) {
+      if (options.method === 'POST' && subscriptionFails) return new Response('subscription rejected', { status: 500 });
+      return Response.json({ data: options.method === 'POST' ? JSON.parse(options.body).events.map(e => ({ ...e, subscription_id: e.name })) : [] });
+    }
     if (url.includes('/users?id=')) return Response.json({ data: [{ user_id: 123, profile_picture: picture }] });
     if (url.includes('/channels')) {
       if (channelStatus !== 200) return new Response('PRIVATE_CHANNEL_RESPONSE', { status: channelStatus });
@@ -187,6 +190,32 @@ test('connects the owner and isolates verified events by channel', async () => {
     assert.deepEqual(errors[3], { event: 'count_refresh_failed', channel: 'streamer', stage: 'internal', reason: 'unexpected', status: null });
     assert.ok(!JSON.stringify(errors).includes('PRIVATE_'));
     assert.ok(events.has('6'));
+
+    subscriptionFails = true;
+    const originalError2 = console.error;
+    console.error = () => {};
+    let failed;
+    try {
+      const again = await worker.fetch(new Request('https://example.com/auth/connect'), env);
+      const authorization2 = new URL(again.headers.get('Location'));
+      challenge = authorization2.searchParams.get('code_challenge');
+      const state2 = authorization2.searchParams.get('state');
+      const cookie2 = again.headers.get('Set-Cookie').split(';')[0];
+      failed = await worker.fetch(new Request(`https://example.com/auth/callback?code=x&state=${state2}`, { headers: { Cookie: cookie2 } }), env);
+    } finally { console.error = originalError2; }
+    assert.equal(failed.status, 302);
+    assert.match(failed.headers.get('Location'), /notice=failed/);
+    assert.equal(channels.get(123).ready, 0);
+    const afterFail = await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), { ...env, KICK_CLIENT_ID: 'id-after-fail' })).json();
+    assert.equal(afterFail.connected, false);
+    subscriptionFails = false;
+    const healed = await worker.fetch(new Request('https://example.com/auth/connect'), env);
+    const authorization3 = new URL(healed.headers.get('Location'));
+    challenge = authorization3.searchParams.get('code_challenge');
+    const state3 = authorization3.searchParams.get('state');
+    const cookie3 = healed.headers.get('Set-Cookie').split(';')[0];
+    assert.equal((await worker.fetch(new Request(`https://example.com/auth/callback?code=x&state=${state3}`, { headers: { Cookie: cookie3 } }), env)).status, 302);
+    assert.equal(channels.get(123).ready, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
 
