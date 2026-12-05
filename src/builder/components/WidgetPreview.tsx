@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { bumpWidget, burnOldText, mountWidget, renderWidget } from '../../browser/render-widget';
+import { bumpWidget, burnOldText, mountWidget, renderWidget, revealNewText } from '../../browser/render-widget';
 import { COUNT_TOKENS, replaceTokens, type LiveValues } from '../../shared/tokens';
 import type { WidgetSettings } from '../../shared/types';
 
@@ -21,11 +21,13 @@ export function WidgetPreview({ draft, values, stage, eventKey }: Props) {
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
+    const firstEvent = draft.kind === 'event' && previousEvent.current === null && eventKey !== null;
     if (draft.kind === 'event' && previousEvent.current !== null && eventKey !== null && eventKey !== previousEvent.current) {
       burnOldText(element);
     }
     previousEvent.current = eventKey;
     renderWidget(element, replaceTokens(draft.text, values), draft);
+    if (firstEvent) revealNewText(element);
     const increased =
       previous.current !== null &&
       COUNT_TOKENS.some(

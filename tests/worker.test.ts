@@ -283,9 +283,11 @@ it('connects the owner and isolates verified events by channel', async () => {
     expect((await send('5', 'channel.subscription.new', { ...payload, broadcaster: { user_id: 999 } })).status).toBe(200);
 
     expect(notifications).toEqual(['123', '123', '123']);
-    expect(notificationBodies[0]).toEqual({ type: 'new', name: 'Alice', at: Date.parse(payload.created_at) });
-    expect(notificationBodies[1]).toEqual({ type: 'gifts', name: 'Anonymous', amount: 3, at: Date.parse(payload.created_at) });
-    expect(notificationBodies[2]).toEqual({ type: 'renewal', name: 'Alice', months: 3, at: Date.parse(payload.created_at) });
+    expect(notificationBodies[0]).toMatchObject({ type: 'new', name: 'Alice' });
+    expect(notificationBodies[1]).toMatchObject({ type: 'gifts', name: 'Anonymous', amount: 3 });
+    expect(notificationBodies[2]).toMatchObject({ type: 'renewal', name: 'Alice', months: 3 });
+    for (const body of notificationBodies) expect(Number.isFinite(body.at)).toBe(true);
+    expect(notificationBodies[2].at).toBeLessThanOrEqual(Date.now());
 
     const eventsBeforeKicks = events.size;
     expect(

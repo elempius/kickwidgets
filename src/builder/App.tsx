@@ -486,7 +486,11 @@ export function App() {
                 draft={draft}
                 values={preview.values}
                 stage={stage}
-                eventKey={preview.details.latest ? `${preview.details.latest.at}:${preview.details.latest.type}` : null}
+                eventKey={
+                  preview.details.latest
+                    ? `${preview.details.latest.at}:${preview.details.latest.type}:${preview.details.latest.name}`
+                    : null
+                }
               />
             </div>
             <p id="preview-status" class="hint" role="status" hidden={!status}>

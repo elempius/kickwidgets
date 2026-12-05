@@ -202,6 +202,25 @@ it('shows the latest event for an event widget and replaces it', async () => {
   expect(stage().classList.contains('burning')).toBe(false);
 });
 
+it('burns for legacy event URLs', async () => {
+  body = {
+    connected: true,
+    active: 1,
+    today: 1,
+    stream: null,
+    live: false,
+    latest: { type: 'gifts', name: 'Alice', amount: 2, at: Date.now() },
+  };
+  await mount('?text=%3Clast_event%3E&channel=test');
+  expect(sample().textContent).toBe('Alice gifted 2 subs');
+
+  body = { ...body, latest: { type: 'kicks', name: 'Bea', amount: 500, at: Date.now() } };
+  MockSocket.all.at(-1)!.emit();
+  await flush();
+  expect(sample().textContent).toBe('Bea gifted 500 kicks');
+  expect(document.querySelector('.burn-ghost')?.textContent).toContain('Alice gifted 2 subs');
+});
+
 it('shows the last event only when the text asks for it', async () => {
   const cases = [
     ['?text=Last:%20%3Clast_event%3E&channel=test', 'Last: Alice gifted 2 subs', true],

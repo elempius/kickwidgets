@@ -1,6 +1,6 @@
 import '../overlay/styles.css';
 import { createLiveValues } from '../browser/live-values';
-import { applyTheme, bumpWidget, burnOldText, mountWidget, renderWidget } from '../browser/render-widget';
+import { applyTheme, bumpWidget, burnOldText, mountWidget, renderWidget, revealNewText } from '../browser/render-widget';
 import { parseWidgetSettings } from '../shared/settings';
 import { EVENT_TEXT } from '../shared/types';
 import { COUNT_TOKENS, emptyValues, replaceTokens, usesLatest, usesLive, type LiveValues } from '../shared/tokens';
@@ -36,12 +36,15 @@ const live = createLiveValues((next, _state, details) => {
   values = next;
   staleIndicator.hidden = !details.stale.some(token => text.includes(token));
   const latest = details.latest;
-  const eventKey = latest ? `${latest.at}:${latest.type}` : null;
-  if (settings.kind === 'event' && lastEventKey !== null && eventKey !== null && eventKey !== lastEventKey) {
+  const eventKey = latest ? `${latest.at}:${latest.type}:${latest.name}` : null;
+  const eventWidget = usesLatest(text);
+  const firstEvent = eventWidget && lastEventKey === null && eventKey !== null;
+  if (eventWidget && lastEventKey !== null && eventKey !== null && eventKey !== lastEventKey) {
     burnOldText(stage);
   }
   lastEventKey = eventKey;
   show();
+  if (firstEvent) revealNewText(stage);
 });
 
 show();

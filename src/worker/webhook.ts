@@ -22,22 +22,22 @@ const cleanName = (value: unknown): string =>
         .slice(0, 40)
     : '';
 
-function latestEvent(type: string, payload: WebhookPayload, occurred: number): LatestEvent | null {
+function latestEvent(type: string, payload: WebhookPayload, at: number): LatestEvent | null {
   if (type === 'channel.subscription.gifts') {
     return {
       type: 'gifts',
       name: cleanName(payload.gifter?.username) || 'Anonymous',
       amount: Array.isArray(payload.giftees) ? payload.giftees.length : 0,
-      at: occurred,
+      at,
     };
   }
   const name = cleanName(payload.subscriber?.username);
   if (!name) return null;
   if (type === 'channel.subscription.renewal') {
     const months = Number(payload.duration);
-    return { type: 'renewal', name, months: Number.isSafeInteger(months) && months > 0 ? months : 1, at: occurred };
+    return { type: 'renewal', name, months: Number.isSafeInteger(months) && months > 0 ? months : 1, at };
   }
-  return { type: 'new', name, at: occurred };
+  return { type: 'new', name, at };
 }
 
 async function notify(env: Env, broadcasterId: number, latest: LatestEvent | null): Promise<void> {
@@ -79,7 +79,7 @@ export async function webhook(request: Request, env: Env): Promise<Response> {
     const connected = await env.DB.prepare('SELECT broadcaster_id FROM connected_channels WHERE broadcaster_id = ?').bind(id).first();
     if (!connected) return new Response('OK');
     console.log({ event: 'webhook_event', type: 'kicks.gifted', amount, broadcaster_id: id });
-    const latest: LatestEvent = { type: 'kicks', name: cleanName(payload.sender?.username) || 'Anonymous', amount, at: occurred };
+    const latest: LatestEvent = { type: 'kicks', name: cleanName(payload.sender?.username) || 'Anonymous', amount, at: Date.now() };
     await notify(env, id, latest);
     return new Response('OK');
   }
@@ -100,7 +100,7 @@ export async function webhook(request: Request, env: Env): Promise<Response> {
 
   if (result.meta.changes > 0 && type) {
     console.log({ event: 'webhook_event', type, amount, broadcaster_id: id });
-    await notify(env, id, latestEvent(type, payload, occurred));
+    await notify(env, id, latestEvent(type, payload, Date.now()));
   }
   return new Response('OK');
 }

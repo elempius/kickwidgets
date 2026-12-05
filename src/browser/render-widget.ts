@@ -103,7 +103,7 @@ const BURN_STAGGER_MS = 20;
 const BURN_MAX_STAGGER_MS = 400;
 const burnTimers = new WeakMap<HTMLElement, { reveal: ReturnType<typeof setTimeout>; cleanup: ReturnType<typeof setTimeout> }>();
 
-function revealNewText(stage: HTMLElement): void {
+export function revealNewText(stage: HTMLElement): void {
   const sample = stage.querySelector<HTMLElement>('.sample:not(.burn-ghost)');
   if (!sample || typeof sample.animate !== 'function') return;
   const accent = getComputedStyle(sample).color || '#39ff14';
