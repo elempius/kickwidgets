@@ -2,6 +2,14 @@ name = "kickwidgets"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "kickwidgets"

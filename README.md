@@ -34,7 +34,7 @@ Use these placeholders anywhere in your text:
 
 For example: `Subs: <subs_total> · This stream: <subs_stream>`
 
-The preview shows live values for your connected channel. Today uses the browser or OBS computer's time zone; the stream count shows `Offline` when Kick reports the channel is offline. A dash (`—`) means a value is unavailable.
+The preview shows live values for your connected channel. Today uses the browser or OBS computer's time zone; the stream count shows `Offline` when Kick reports the channel is offline. A dash (`—`) means a value is unavailable. During a brief failure, recent values may remain visible for up to 60 seconds and are marked **Stale**.
 
 Daily and stream counts start when the channel is connected. Events missed before connection or during an outage can't be reconstructed. Kick's active total may lag or differ from its dashboard.
 
@@ -50,4 +50,4 @@ See the [deployment guide](docs/deployment.md) for local development, self-hosti
 
 ## Data
 
-The service stores connected channel IDs, slugs and connection times, plus subscription event IDs, timestamps, and quantities. It does not store subscriber names or Kick user access or refresh tokens. Records remain until the service operator deletes them.
+The service stores connected channel IDs, slugs and connection times, plus subscription event IDs, timestamps, and quantities. It does not store subscriber names or Kick user access or refresh tokens. Records remain until the service operator deletes them. Recent counts are also cached in browser storage for up to 60 seconds of use during failures.

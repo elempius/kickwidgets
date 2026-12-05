@@ -6,26 +6,41 @@ export { LiveUpdates } from './live.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
+class KickRequestError extends Error {
+  constructor(stage, reason, status = null) {
+    super('Kick request failed');
+    this.stage = stage;
+    this.reason = reason;
+    this.status = status;
+  }
+}
+
+async function kickJson(url, options, stage) {
+  let response;
+  try { response = await fetch(url, options); }
+  catch { throw new KickRequestError(stage, 'network'); }
+  if (!response.ok) throw new KickRequestError(stage, 'http', response.status);
+  try { return await response.json(); }
+  catch { throw new KickRequestError(stage, 'invalid_json'); }
+}
+
 async function kickToken(env) {
-  const tokenResponse = await fetch('https://id.kick.com/oauth/token', {
+  const data = await kickJson('https://id.kick.com/oauth/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.KICK_CLIENT_ID, client_secret: env.KICK_CLIENT_SECRET })
-  });
-  if (!tokenResponse.ok) throw new Error('Kick token request failed');
-  const { access_token } = await tokenResponse.json();
-  return access_token;
+  }, 'token');
+  if (typeof data?.access_token !== 'string' || !data.access_token) throw new KickRequestError('token', 'missing_token');
+  return data.access_token;
 }
 
 async function kickChannel(env, slug) {
   const access_token = await kickToken(env);
-  const response = await fetch(`https://api.kick.com/public/v1/channels?slug=${encodeURIComponent(slug)}`, {
+  const data = await kickJson(`https://api.kick.com/public/v1/channels?slug=${encodeURIComponent(slug)}`, {
     headers: { Authorization: `Bearer ${access_token}` }
-  });
-  if (!response.ok) throw new Error('Kick channel request failed');
-  const { data } = await response.json();
-  if (!data?.[0]) throw new Error('Kick channel not found');
-  return data[0];
+  }, 'channel');
+  if (!data?.data?.[0]) throw new KickRequestError('channel', 'not_found');
+  return data.data[0];
 }
 
 function channelConnection(env, slug) {
@@ -91,7 +106,7 @@ async function webhook(request, env) {
     try {
       const response = await env.LIVE.getByName(String(broadcasterId)).fetch('https://live.internal/notify', { method: 'POST' });
       if (!response.ok) throw new Error('Live notification failed');
-    } catch (error) { console.error(error); }
+    } catch { console.error({ event: 'live_notification_failed', broadcaster_id: broadcasterId }); }
   }
   return new Response('OK');
 }
@@ -100,8 +115,9 @@ async function counts(env, slug, dayStart) {
   const connection = await channelConnection(env, slug);
   if (!connection?.ready) return { connected: false, active: null, today: null, stream: null, live: false };
   const channel = await kickChannel(env, slug);
-  if (channel.broadcaster_user_id !== connection.broadcaster_id) throw new Error('Kick channel no longer matches connection');
+  if (channel.broadcaster_user_id !== connection.broadcaster_id) throw new KickRequestError('channel', 'identity_mismatch');
   const active = Number.isInteger(channel.active_subscribers_count) ? channel.active_subscribers_count : null;
+  if (active === null) console.warn({ event: 'count_value_unavailable', channel: slug, field: 'active_subscribers_count' });
   const now = Date.now();
   const query = 'SELECT COALESCE(SUM(amount), 0) AS total FROM channel_subscription_events WHERE broadcaster_id = ? AND occurred_at >= ? AND occurred_at <= ?';
   const today = (await env.DB.prepare(query).bind(connection.broadcaster_id, Math.max(dayStart, connection.connected_at), now).first()).total;
@@ -111,7 +127,7 @@ async function counts(env, slug, dayStart) {
     if (Number.isFinite(start)) {
       const result = await env.DB.prepare(query).bind(connection.broadcaster_id, Math.max(start, connection.connected_at), now).first();
       stream = result.total;
-    }
+    } else console.warn({ event: 'count_value_unavailable', channel: slug, field: 'stream_start_time' });
   }
   return { connected: true, active, today, stream, live: !!channel.stream?.is_live };
 }
@@ -124,13 +140,13 @@ export default {
         let channel = lastChannel(request);
         if (channel) {
           try { if (!(await channelConnection(env, channel))?.ready) channel = null; }
-          catch (error) { console.error(error); channel = null; }
+          catch { console.error({ event: 'account_lookup_failed' }); channel = null; }
         }
         return new Response(setupPage(channel), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
       }
       if (request.method === 'GET' && (url.pathname === '/auth/connect' || url.pathname === '/auth/callback')) {
         try { return await connect(request, env); }
-        catch (error) { console.error(error); return connectionError(request, 'failed'); }
+        catch { console.error({ event: 'kick_connection_failed' }); return connectionError(request, 'failed'); }
       }
       if (request.method === 'GET' && url.pathname === '/overlay') return new Response(overlay, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
       if (request.method === 'GET' && url.pathname === '/api/avatar') return json(await accountAvatar(request, env));
@@ -148,12 +164,17 @@ export default {
         const now = Date.now();
         const dayStart = url.searchParams.has('day_start') ? Number(url.searchParams.get('day_start')) : new Date(new Date(now).toISOString().slice(0, 10)).getTime();
         if (!Number.isSafeInteger(dayStart) || dayStart > now || dayStart < now - 26 * 60 * 60 * 1000) return json({ error: 'Invalid day start' }, 400);
-        return json(await counts(env, slug, dayStart));
+        try { return json(await counts(env, slug, dayStart)); }
+        catch (error) {
+          const detail = error instanceof KickRequestError ? { stage: error.stage, reason: error.reason, status: error.status } : { stage: 'internal', reason: 'unexpected', status: null };
+          console.error({ event: 'count_refresh_failed', channel: slug, ...detail });
+          return json({ error: 'Service unavailable' }, 503);
+        }
       }
       if (request.method === 'POST' && url.pathname === '/webhook') return await webhook(request, env);
       return new Response('Not found', { status: 404 });
-    } catch (error) {
-      console.error(error);
+    } catch {
+      console.error({ event: 'worker_request_failed', path: url.pathname });
       return json({ error: 'Service unavailable' }, 503);
     }
   }
@@ -162,10 +183,10 @@ export default {
 const overlay = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KickWidgets</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<style>:root{--accent:#39ff14}*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;background:transparent}.stage{width:100%;height:100%;padding:8px}${widgetCss}</style></head><body><main class="stage" role="img">${widgetArt}</main><script>${widgetScript}${liveValuesScript}
+<style>:root{--accent:#39ff14}*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;background:transparent}.stage{width:100%;height:100%;padding:8px}.stale-indicator{position:fixed;right:4px;bottom:4px;z-index:2;padding:1px 4px;background:rgba(0,0,0,.85);color:#ffe08a;font:700 10px/1.4 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none}${widgetCss}</style></head><body><main class="stage" role="img">${widgetArt}</main><span id="stale-indicator" class="stale-indicator" role="status" aria-live="polite" hidden>Stale</span><script>${widgetScript}${liveValuesScript}
 const settings=parseWidgetSettings(new URLSearchParams(location.search)),{channel,text,effect,background,animateBackground,speed}=settings;
 document.documentElement.style.setProperty('--accent','#'+settings.color);if(settings.backgroundColor)document.documentElement.style.setProperty('--background-color','#'+settings.backgroundColor);
 let values={'<subs_total>':'—','<subs_today>':'—','<subs_stream>':'—'};
 function show(){renderWidget(text.replace(/<subs_(?:total|today|stream)>/g,t=>values[t]),effect,background,animateBackground,speed)}
-const live=createLiveValues(next=>{values=next;show()});show();live.set(channel,/<subs_(?:total|today|stream)>/.test(text));
+const staleIndicator=document.querySelector('#stale-indicator');const live=createLiveValues((next,state,details)=>{values=next;staleIndicator.hidden=!details.stale.some(token=>text.includes(token));show()});show();live.set(channel,/<subs_(?:total|today|stream)>/.test(text));
 </script></body></html>`;

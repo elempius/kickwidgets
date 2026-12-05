@@ -9,7 +9,7 @@ test('connects the owner and isolates verified events by channel', async () => {
   const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const publicKey = Buffer.from(await crypto.subtle.exportKey('spki', keys.publicKey)).toString('base64');
   const events = new Map(), channels = new Map();
-  let start = Date.now() - 60000, live = true, activeCount = 12, giftedCount = 3, picture = 'https://example.com/avatar.png', notificationFails = false;
+  let start = Date.now() - 60000, live = true, activeCount = 12, giftedCount = 3, picture = 'https://example.com/avatar.png', notificationFails = false, tokenStatus = 200, channelStatus = 200, databaseFails = false;
   const db = { prepare(sql) { return { bind(...args) { return {
     async run() {
       if (sql.startsWith('INSERT INTO connected_channels')) {
@@ -23,7 +23,10 @@ test('connects the owner and isolates verified events by channel', async () => {
       } else throw Error(sql);
     },
     async first() {
-      if (sql.startsWith('SELECT broadcaster_id')) return [...channels.values()].find(c => c.slug === args[0]);
+      if (sql.startsWith('SELECT broadcaster_id')) {
+        if (databaseFails) throw new Error('PRIVATE_DATABASE_DETAIL');
+        return [...channels.values()].find(c => c.slug === args[0]);
+      }
       if (sql.includes('SUM')) return { total: [...events.values()].filter(e => e.id === args[0] && e.time >= args[1] && e.time <= args[2]).reduce((sum, e) => sum + e.amount, 0) };
       throw Error(sql);
     }
@@ -41,6 +44,8 @@ test('connects the owner and isolates verified events by channel', async () => {
   let challenge;
   globalThis.fetch = async (url, options = {}) => {
     if (url.includes('/oauth/token')) {
+      if (tokenStatus === 0) throw new Error('PRIVATE_NETWORK_DETAIL');
+      if (tokenStatus !== 200) return new Response('PRIVATE_TOKEN_RESPONSE', { status: tokenStatus });
       if (options.body.get('grant_type') === 'authorization_code') {
         const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(options.body.get('code_verifier')));
         assert.equal(Buffer.from(digest).toString('base64url'), challenge);
@@ -50,7 +55,10 @@ test('connects the owner and isolates verified events by channel', async () => {
     if (url.includes('/public-key')) return Response.json({ data: { public_key: `-----BEGIN PUBLIC KEY-----\n${publicKey}\n-----END PUBLIC KEY-----` } });
     if (url.includes('/events/subscriptions')) return Response.json({ data: options.method === 'POST' ? JSON.parse(options.body).events.map(e => ({ ...e, subscription_id: e.name })) : [] });
     if (url.includes('/users?id=')) return Response.json({ data: [{ user_id: 123, profile_picture: picture }] });
-    if (url.includes('/channels')) return Response.json({ data: [{ broadcaster_user_id: 123, slug: 'streamer', active_subscribers_count: activeCount, active_gifted_subscribers_count: giftedCount, stream: { is_live: live, start_time: new Date(start).toISOString() } }] });
+    if (url.includes('/channels')) {
+      if (channelStatus !== 200) return new Response('PRIVATE_CHANNEL_RESPONSE', { status: channelStatus });
+      return Response.json({ data: [{ broadcaster_user_id: 123, slug: 'streamer', active_subscribers_count: activeCount, active_gifted_subscribers_count: giftedCount, stream: { is_live: live, start_time: new Date(start).toISOString() } }] });
+    }
     throw Error(`Unexpected URL ${url}`);
   };
   async function send(id, type, payload, invalid = false) {
@@ -132,14 +140,32 @@ test('connects the owner and isolates verified events by channel', async () => {
     start = Date.now() + 1000; giftedCount = undefined;
     assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: 0, live: true });
     activeCount = undefined;
-    assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: null, today: 5, stream: 0, live: true });
+    const warnings = [], originalWarn = console.warn;
+    console.warn = entry => warnings.push(entry);
+    try { assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: null, today: 5, stream: 0, live: true }); }
+    finally { console.warn = originalWarn; }
+    assert.deepEqual(warnings, [{ event: 'count_value_unavailable', channel: 'streamer', field: 'active_subscribers_count' }]);
     activeCount = 12; live = false;
     assert.deepEqual(await (await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).json(), { connected: true, active: 12, today: 5, stream: null, live: false });
-    notificationFails = true;
-    const originalError = console.error;
-    console.error = () => {};
-    try { assert.equal((await send('6', 'channel.subscription.new', payload)).status, 200); }
-    finally { console.error = originalError; }
+    const errors = [], originalError = console.error;
+    console.error = entry => errors.push(entry);
+    try {
+      tokenStatus = 429;
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      tokenStatus = 0;
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      tokenStatus = 200; channelStatus = 503;
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      channelStatus = 200; databaseFails = true;
+      assert.equal((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer'), env)).status, 503);
+      databaseFails = false; notificationFails = true;
+      assert.equal((await send('6', 'channel.subscription.new', payload)).status, 200);
+    } finally { console.error = originalError; }
+    assert.deepEqual(errors[0], { event: 'count_refresh_failed', channel: 'streamer', stage: 'token', reason: 'http', status: 429 });
+    assert.deepEqual(errors[1], { event: 'count_refresh_failed', channel: 'streamer', stage: 'token', reason: 'network', status: null });
+    assert.deepEqual(errors[2], { event: 'count_refresh_failed', channel: 'streamer', stage: 'channel', reason: 'http', status: 503 });
+    assert.deepEqual(errors[3], { event: 'count_refresh_failed', channel: 'streamer', stage: 'internal', reason: 'unexpected', status: null });
+    assert.ok(!JSON.stringify(errors).includes('PRIVATE_'));
     assert.ok(events.has('6'));
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -150,6 +176,7 @@ test('renders placeholders as text, including today, without interpreting HTML',
   const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
   const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
   const rootStyle = { values: {}, setProperty(name, value) { this.values[name] = value; } };
+  const staleIndicator = { hidden: true };
   const params = new URLSearchParams({ text: '<subs_total> / <subs_today> / <subs_stream> <img>', effect: 'pulse', channel: 'test', background: 'ink', bgcolor: '123456', bgmotion: '0', speed: '2' });
   let today = 4, socket, hang = false;
   const timers = [];
@@ -159,12 +186,13 @@ test('renders placeholders as text, including today, without interpreting HTML',
       if (hang) { hang = false; return new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted')))); }
       return Response.json({ connected: true, active: 12, today, stream: 2, live: true });
     },
-    document: { querySelector: () => stage, fonts: { ready: Promise.resolve() }, documentElement: { style: rootStyle } },
+    document: { querySelector: selector => selector === '.stage' ? stage : staleIndicator, fonts: { ready: Promise.resolve() }, documentElement: { style: rootStyle } },
     addEventListener() {} };
   context.window = context;
   vm.runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sample.textContent, '12 / 4 / 2 <img>');
+  assert.equal(staleIndicator.hidden, true);
   assert.equal(stage.dataset.background, 'ink');
   assert.equal(stage.dataset.backgroundMotion, 'off');
   assert.equal(stage.style.values['--text-duration'], '1.5s');
@@ -180,13 +208,37 @@ test('renders placeholders as text, including today, without interpreting HTML',
   await new Promise(resolve => setImmediate(resolve));
   timers.filter(timer => timer.delay === 10000).at(-1).fn();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(sample.textContent, '— / — / — <img>');
+  assert.equal(sample.textContent, '12 / 7 / 2 <img>');
+  assert.equal(staleIndicator.hidden, false);
   today = 8;
   socket.onmessage({ data: 'update' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sample.textContent, '12 / 8 / 2 <img>');
+  assert.equal(staleIndicator.hidden, true);
   socket.onclose();
   assert.ok(timers.some(timer => timer.delay === 1000));
+});
+
+test('overlay marks stale only when the displayed value is stale', async () => {
+  const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
+  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
+  const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {} };
+  const indicator = { hidden: true };
+  let active = 10, socket;
+  class MockWebSocket { constructor() { socket = this; } close() {} }
+  const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: MockWebSocket, location: { search: '?text=<subs_today>&channel=test', href: 'https://example.com/overlay', protocol: 'https:' }, addEventListener() {},
+    setInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
+    fetch: async () => Response.json({ connected: true, active, today: 5, stream: null, live: false }),
+    document: { querySelector: selector => selector === '.stage' ? stage : indicator, fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
+  context.window = context;
+  vm.runInNewContext(script, context);
+  await new Promise(resolve => setImmediate(resolve));
+  active = null;
+  socket.onmessage({ data: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sample.textContent, '5');
+  assert.equal(indicator.hidden, true);
 });
 
 test('overlay defaults to no background and rejects unknown styles', async () => {
@@ -195,7 +247,8 @@ test('overlay defaults to no background and rejects unknown styles', async () =>
   for (const search of ['?text=Hello', '?text=Hello&background=invalid&speed=-5&bgcolor=bad&bgmotion=invalid']) {
     const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
     const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
-    const context = { URL, URLSearchParams, Intl, Date, location: { search }, addEventListener() {}, document: { querySelector: () => stage, fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
+    const indicator = { hidden: true };
+    const context = { URL, URLSearchParams, Intl, Date, location: { search }, addEventListener() {}, document: { querySelector: selector => selector === '.stage' ? stage : indicator, fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
     context.window = context;
     vm.runInNewContext(script, context);
     assert.equal(stage.dataset.background, 'none');
@@ -210,7 +263,8 @@ test('text speed scales both animation duration and glyph delay', async () => {
   for (const rate of [2, 1.75]) {
     const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, replaceChildren() {}, append() {} };
     const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
-    const context = { URL, URLSearchParams, Intl, Date, location: { search: `?text=Hello&effect=wave&speed=${rate}` }, addEventListener() {}, document: { querySelector: () => stage, createElement: () => ({ style: { setProperty() {} } }), fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
+    const indicator = { hidden: true };
+    const context = { URL, URLSearchParams, Intl, Date, location: { search: `?text=Hello&effect=wave&speed=${rate}` }, addEventListener() {}, document: { querySelector: selector => selector === '.stage' ? stage : indicator, createElement: () => ({ style: { setProperty() {} } }), fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } } };
     context.window = context;
     vm.runInNewContext(script, context);
     assert.equal(parseFloat(stage.style.values['--text-duration']), 1.6 / rate);
@@ -406,6 +460,18 @@ test('builder uses the connected channel only for subscription values', async ()
   previewSocket.onmessage({ data: 'update' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sample.textContent, '43');
+  previewCount = null;
+  previewSocket.onmessage({ data: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sample.textContent, '43');
+  assert.match(elements['#preview-status'].textContent, /up to 60 seconds old/);
+  elements['#text'].value = '<subs_today>';
+  elements['#text'].listeners.input();
+  assert.equal(sample.textContent, '1');
+  assert.equal(elements['#preview-status'].hidden, true);
+  previewCount = 43;
+  previewSocket.onmessage({ data: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
   const savedWidget = new URL('https://example.com/overlay');
   for (const [key, value] of Object.entries({ channel: 'STREAMER', text: 'Today <subs_today> & <script>', effect: 'pulse', speed: '1.75', background: 'ink', bgcolor: '123456', bgmotion: '0', color: 'abcdef' })) savedWidget.searchParams.set(key, value);
   elements['#existing-url'].value = savedWidget.toString();
