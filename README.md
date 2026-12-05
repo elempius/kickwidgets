@@ -38,7 +38,7 @@ Use these placeholders anywhere in your text:
 | `<last_amount>` | Subscriptions or Kicks from the latest event, or `—` for other events. |
 | `<last_months>` | Renewal length in months, or `—` for other events. |
 
-Compose the last-event fields yourself to translate or reword it, for example `<last_name> regaló <last_amount> subs`.
+Use the **Latest event** tab to show one event type on its own widget: new subscriber, renewal, gifted subs, or Kicks gift. Its text is editable like any other widget; the default uses the fields above, for example `<last_name> gifted <last_amount> subs`. Add one Browser Source per type to show a gift and a subscription side by side. The **Text** tab keeps the counts. Compose the wording yourself to translate it, for example `<last_name> regaló <last_amount> subs`.
 
 You can also edit the ready-made `<last_event>` sentence under **Last event wording**. Each field accepts `{name}`, `{amount}`, and `{months}`; blank uses the English default, for example `{name} regaló {amount} subs`. Plural wording is literal — use `{amount} sub(s)` if you want to avoid picking one form.
 
@@ -60,4 +60,4 @@ See the [deployment guide](docs/deployment.md) for local development, self-hosti
 
 ## Data
 
-The service stores connected channel IDs, slugs and connection times, plus subscription event IDs, timestamps, and quantities. Existing connections must be reconnected once to start receiving Kicks gift events. The most recent subscription event, including its public Kick username, is kept only in that channel's Durable Object and removed after 24 hours; older names are not stored. Kick user access and refresh tokens are never stored. Other records remain until the service operator deletes them. Recent counts are cached in browser storage for up to 60 seconds during failures; the last event is never cached.
+The service stores connected channel IDs, slugs and connection times, plus subscription event IDs, timestamps, and quantities. Existing connections must be reconnected once to start receiving Kicks gift events. The most recent event of each type, including its public Kick username, is kept only in that channel's Durable Object and removed after 24 hours; older names are not stored. Kick user access and refresh tokens are never stored. Other records remain until the service operator deletes them. Recent counts are cached in browser storage for up to 60 seconds during failures; the last event is never cached.

@@ -605,7 +605,7 @@ test('builder uses the connected channel only for subscription values', async ()
   const page = await (await worker.fetch(new Request('https://example.com/'), {})).text();
   const script = pageScript(page);
   const element = value => ({ value, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, setAttribute(name, value) { this[name] = value; } });
-  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#preview-bump': element(''), '#small-first': { ...element(''), checked: false }, '#bump': { ...element(''), checked: false }, '#font': element('grotesk'), '#custom-font': element(''), '#custom-font-row': { hidden: true }, '#new-msg': element(''), '#renewal-msg': element(''), '#gifts-msg': element(''), '#kicks-msg': element(''), '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
+  const elements = { '#channel': element(''), '#tab-text': element(''), '#tab-event': element(''), '#event': element('gifts'), '#event-settings': { hidden: true }, '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#preview-bump': element(''), '#small-first': { ...element(''), checked: false }, '#bump': { ...element(''), checked: false }, '#font': element('grotesk'), '#custom-font': element(''), '#custom-font-row': { hidden: true }, '#new-msg': element(''), '#renewal-msg': element(''), '#gifts-msg': element(''), '#kicks-msg': element(''), '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
   elements['#color-field'] = { querySelectorAll: () => [] };
   elements['#bg-color-field'] = { querySelectorAll: () => [] };
   elements['#toast'].dataset = {};
@@ -631,6 +631,16 @@ test('builder uses the connected channel only for subscription values', async ()
     document: { querySelector: selector => selector === '.stage' ? stage : elements[selector], querySelectorAll: () => [], createElement: tag => ({ tag, children: [], listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, append(child) { this.children.push(child); } }), fonts: { ready: Promise.resolve() }, documentElement: { style: rootStyle } } };
   context.window = context;
   vm.runInNewContext(script, context);
+  elements['#tab-event'].listeners.click();
+  assert.equal(elements['#text'].value, '<last_name> gifted <last_amount> subs');
+  assert.equal(elements['#event-settings'].hidden, false);
+  assert.equal(elements['#text'].value, '<last_name> gifted <last_amount> subs');
+  elements['#event'].value = 'kicks';
+  elements['#event'].listeners.change();
+  assert.equal(elements['#text'].value, '<last_name> gifted <last_amount> kicks');
+  elements['#tab-text'].listeners.click();
+  assert.equal(elements['#text'].value, 'Subs: <subs_total>');
+  assert.equal(elements['#event-settings'].hidden, true);
   assert.equal(elements['#url'].value, '');
   assert.match(elements['#preview-status'].textContent, /Log in with Kick/);
   assert.equal(sample.textContent, 'Subs: —');

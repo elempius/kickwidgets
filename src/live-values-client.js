@@ -75,13 +75,13 @@
       session.controller?.abort();
       closeSocket(session);
     }
-    function set(channel, enabled = true, includeLatest = false, messages = {}) {
+    function set(channel, enabled = true, includeLatest = false, messages = {}, selected = '') {
       const slug = enabled && /^[a-z0-9_-]{1,25}$/i.test(channel) ? channel.toLowerCase() : '';
-      if (current?.channel === slug && current.includeLatest === includeLatest && JSON.stringify(current.messages) === JSON.stringify(messages)) return;
+      if (current?.channel === slug && current.includeLatest === includeLatest && current.selected === selected && JSON.stringify(current.messages) === JSON.stringify(messages)) return;
       stop();
       if (!slug) { onChange(empty(), 'idle', { stale: [], unavailable: [] }); return; }
       const key = 'kickwidgets:counts:' + slug;
-      const session = current = { channel: slug, key, includeLatest, messages, latest: null, fields: readCache(key), missing: new Set(tokens), mode: 'loading', stopped: false, updating: false, pending: false, retryDelay: 1000, unconnected: false };
+      const session = current = { channel: slug, key, includeLatest, messages, selected, latest: null, selectedEvent: null, fields: readCache(key), missing: new Set(tokens), mode: 'loading', stopped: false, updating: false, pending: false, retryDelay: 1000, unconnected: false };
       function publish() {
         if (session.stopped) return;
         clearTimeout(session.staleTimer);
@@ -99,7 +99,7 @@
             unavailable.push(token);
           }
         }
-        Object.assign(values, latestValues(session.latest, session.messages));
+        Object.assign(values, latestValues(session.selected ? session.selectedEvent : session.latest, session.messages));
         if (changed) saveCache(session);
         onChange(values, stale.length ? 'stale' : session.mode, { stale, unavailable });
         if (Number.isFinite(expiry)) session.staleTimer = setTimeout(publish, Math.max(1, expiry - now));
@@ -116,7 +116,7 @@
           let reason = 'network';
           try {
             const requestedDay = startOfDay(Date.now());
-            const response = await fetch('/api/counts?channel=' + encodeURIComponent(slug) + '&day_start=' + requestedDay + (session.includeLatest ? '&latest=1' : ''), { cache: 'no-store', signal: controller.signal });
+            const response = await fetch('/api/counts?channel=' + encodeURIComponent(slug) + '&day_start=' + requestedDay + (session.includeLatest ? '&latest=1' : '') + (session.selected ? '&event=' + encodeURIComponent(session.selected) : ''), { cache: 'no-store', signal: controller.signal });
             if (!response.ok) { reason = 'http_' + response.status; throw new Error(); }
             reason = 'invalid_response';
             const data = await response.json();
@@ -129,6 +129,7 @@
                 session.fields = {};
                 session.missing = new Set(tokens);
                 session.latest = null;
+                session.selectedEvent = null;
                 session.mode = 'unconnected';
               } else {
                 if (session.unconnected) { session.unconnected = false; connect(); }
@@ -144,6 +145,7 @@
                   else { session.fields[token] = { value: fresh[token], at: now, day: today }; session.missing.delete(token); }
                 }
                 session.latest = session.includeLatest && data.latest && typeof data.latest === 'object' ? data.latest : null;
+                session.selectedEvent = session.selected && data.selected && typeof data.selected === 'object' ? data.selected : null;
                 session.mode = session.missing.size ? 'partial' : 'connected';
               }
               saveCache(session);
