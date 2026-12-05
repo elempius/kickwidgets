@@ -19,13 +19,12 @@ KickWidgets runs on Cloudflare Workers, D1, and Durable Objects. You'll need a C
 
    ```bash
    npx wrangler@4 d1 execute kickwidgets --remote --file=multichannel.sql
-   npx wrangler@4 deploy
+   npm run deploy
    ```
 
-   Note the Worker URL printed by Wrangler.
+   `npm run deploy` runs the Vite build and then `wrangler deploy`. Note the Worker URL printed by Wrangler.
 
 4. In your Kick developer app settings, set the following using your Worker URL, and enable webhooks:
-
    - Redirect URI: `https://<your-worker>/auth/callback`
    - Webhook URL: `https://<your-worker>/webhook`
 
@@ -44,7 +43,7 @@ KickWidgets runs on Cloudflare Workers, D1, and Durable Objects. You'll need a C
 
 ## GitHub Actions
 
-The [workflow](../.github/workflows/deploy.yml) runs tests on pull requests targeting `main` and on pushes to `main`. A successful push to `main` deploys the Worker configured in `wrangler.toml`; pull requests never deploy.
+The [workflow](../.github/workflows/deploy.yml) runs type checks and tests on pull requests targeting `main` and on pushes to `main`. A successful push to `main` builds the Vite output and deploys the Worker configured in `wrangler.toml`; pull requests never deploy.
 
 In the repository's **Settings → Secrets and variables → Actions**, add these repository secrets:
 
@@ -56,19 +55,37 @@ The Kick client secrets stay in Cloudflare; they aren't needed in GitHub. Initia
 ## Local development
 
 ```bash
-npm test
+npm install
 npx wrangler@4 d1 execute kickwidgets --local --file=multichannel.sql
-npx wrangler@4 dev
+npm run dev
 ```
 
-Plain-text widgets can be developed locally. Testing real Kick authorization and webhooks also requires a properly configured public HTTPS callback and webhook endpoint.
+`npm run dev` starts Vite with the Cloudflare plugin, so the Preact builder has hot reload and the Worker, D1, and Durable Object bindings run in the local Workers runtime. Plain-text widgets can be developed locally. Testing real Kick authorization and webhooks also requires a properly configured public HTTPS callback and webhook endpoint.
 
-Page styles live in `src/*.css` and browser scripts in `src/*-client.js`. Wrangler loads them as text modules; `npm test` uses `tools/text-loader.mjs` to do the same under `node:test`.
+```bash
+npm test        # Vitest
+npm run lint    # Biome
+npm run format  # apply Biome formatting
+npm run check   # format check, lint, type checks and tests
+npm run build   # Worker and client build output in dist/
+npm run preview # run the build in the local Workers runtime
+```
+
+## Source layout
+
+- `src/worker/` — TypeScript Worker: routing, Kick OAuth and API calls, webhook verification, counts, the `LiveUpdates` Durable Object.
+- `src/builder/` — Preact builder UI and its styles.
+- `src/overlay/` — dependency-free overlay entry; renders widget text and subscribes to live values.
+- `src/shared/` — settings, tokens and event wording used by both the Worker and the browser.
+- `src/browser/` — browser-only helpers: the live-values state machine and widget rendering.
+- `index.html` and `overlay.html` — Vite entries, deployed as Workers Static Assets.
+
+Vite builds the Worker and both browser entries. The `/setup` and `/overlay` routes serve the built HTML through the `ASSETS` binding, while hashed scripts and styles are served directly by Workers Static Assets.
 
 ## Operational notes
 
 - A channel owner authorizes the app. The Worker subscribes to Kick's new-subscription, renewal, and gift events, and verifies incoming webhook signatures.
-- Durable Objects send updates to open widgets and previews. Up to 100 simultaneous live connections are supported per channel; additional connections use the 30-second fallback.
+- Durable Objects store one latest event per channel for 24 hours and replace it with each accepted webhook, so every event widget for a channel shows the same current event. They also send updates to open widgets and previews. Up to 100 simultaneous live connections are supported per channel; additional connections use the 30-second fallback.
 - Cloudflare free-tier limits apply. If Kick disables a subscription after repeated delivery failures, resolve the failure and reconnect the channel.
 - The Worker caches its Kick app token until shortly before expiry and caches Kick's public signing key for an hour, so a burst of requests does not multiply calls to Kick. All Kick requests time out after 5 seconds.
 - Widget live connections are capped at 10 per IP address and 100 per channel; extra connections fall back to 30-second polling.

@@ -1,0 +1,34 @@
+@import "../styles/widget.css";
+
+:root {
+  --accent: #39ff14;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+.stage {
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+}
+.stale-indicator {
+  position: fixed;
+  right: 4px;
+  bottom: 4px;
+  z-index: 2;
+  padding: 1px 4px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #ffe08a;
+  font:
+    700 10px / 1.4 system-ui,
+    sans-serif;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}

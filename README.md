@@ -1,11 +1,12 @@
 # KickWidgets
 
-Animated text widgets for Kick streams. Add your own text, include live subscription counts, and use the result as a transparent OBS Browser Source.
+Animated widgets for Kick streams. Add your own text with live subscription counts, or show the latest subscription or Kicks gift, and use the result as a transparent OBS Browser Source.
 
 **[Open the builder](https://kickwidgets.elempius.workers.dev/)**
 
 ## Features
 
+- Separate text and latest-event widgets
 - Live subscription counts and preview
 - Text effects with adjustable speed and color
 - Font presets, plus any font family installed on the OBS computer
@@ -16,11 +17,11 @@ Animated text widgets for Kick streams. Add your own text, include live subscrip
 
 ## Get started
 
-1. Open the [builder](https://kickwidgets.elempius.workers.dev/) and log in with Kick if you want subscription values. Plain text doesn't require a login.
+1. Open the [builder](https://kickwidgets.elempius.workers.dev/) and choose **Text** or **Latest event**. Log in with Kick for subscription counts or an event widget; plain text doesn't require a login.
 2. Write your text and choose an effect, colors, and an optional background. Press Enter to stack lines, for example a label above a number, then enable **Small first line** to shrink the label. Custom fonts must already be installed on the computer running OBS.
 3. Copy the generated URL into a **Browser Source** in OBS. Adjust the source dimensions to fit.
 
-Create a separate URL for each text element. To edit one later, open **Edit an existing widget** in the builder and paste its OBS URL, or pick it from **Recent widgets** (saved only in that browser). For subscription widgets, connect the same Kick channel first. After changing settings, copy the new URL into OBS.
+Create a separate URL for each widget. To edit one later, open **Edit an existing widget** in the builder and paste its OBS URL, or pick it from **Recent widgets** (saved only in that browser). For subscription widgets, connect the same Kick channel first. After changing settings, copy the new URL into OBS.
 
 Widget URLs contain your text and settings, so don't put secrets in them.
 
@@ -28,19 +29,15 @@ Widget URLs contain your text and settings, so don't put secrets in them.
 
 Use these placeholders anywhere in your text:
 
-| Placeholder | Shows |
-| --- | --- |
-| `<subs_total>` | Active subscribers, including gifted subscriptions, as reported by Kick. |
-| `<subs_today>` | New subscriptions, renewals, and individual gifts received today. |
-| `<subs_stream>` | The same events received during the current stream. |
-| `<last_event>` | A ready-made sentence for the latest subscription or Kicks event, for example `Alice gifted 2 subs`. |
-| `<last_name>` | Username from the latest event. |
-| `<last_amount>` | Subscriptions or Kicks from the latest event, or `—` for other events. |
-| `<last_months>` | Renewal length in months, or `—` for other events. |
+| Placeholder     | Shows                                                                    |
+| --------------- | ------------------------------------------------------------------------ |
+| `<subs_total>`  | Active subscribers, including gifted subscriptions, as reported by Kick. |
+| `<subs_today>`  | New subscriptions, renewals, and individual gifts received today.        |
+| `<subs_stream>` | The same events received during the current stream.                      |
 
-Use the **Latest event** tab to show one event type on its own widget: new subscriber, renewal, gifted subs, or Kicks gift. Its text is editable like any other widget; the default uses the fields above, for example `<last_name> gifted <last_amount> subs`. Add one Browser Source per type to show a gift and a subscription side by side. The **Text** tab keeps the counts. Compose the wording yourself to translate it, for example `<last_name> regaló <last_amount> subs`.
+The **Latest event** widget is one per channel. It shows the latest new subscription, renewal, gifted subs, or Kicks gift. When a new event arrives, the previous message burns away to reveal the new one. Its wording is set per event type under **Event wording**; each field accepts `{name}`, `{amount}`, and `{months}`. Blank uses the English default, for example `{name} regaló {amount} subs`. Plural wording is literal — use `{amount} sub(s)` if you want to avoid picking one form.
 
-You can also edit the ready-made `<last_event>` sentence under **Last event wording**. Each field accepts `{name}`, `{amount}`, and `{months}`; blank uses the English default, for example `{name} regaló {amount} subs`. Plural wording is literal — use `{amount} sub(s)` if you want to avoid picking one form.
+Text and event widgets are independent: their text, settings, and URLs don't affect each other. Older URLs that use `<last_event>`, `<last_name>`, `<last_amount>`, or `<last_months>` still render, but the builder no longer offers those placeholders.
 
 For example: `Subs: <subs_total> · This stream: <subs_stream>`
 
@@ -50,13 +47,19 @@ Daily and stream counts start when the channel is connected. Events missed befor
 
 ## Development and deployment
 
-KickWidgets runs on Cloudflare Workers, D1, and Durable Objects. Node.js **22.12 or newer** is required for Wrangler.
+KickWidgets is TypeScript throughout: a Preact builder, a dependency-free overlay, and the Worker itself. Vite builds the Worker and both browser entries; Cloudflare's Vite plugin runs the local Workers runtime. Node.js **22.12 or newer** is required for Wrangler.
 
 ```bash
-npm test
+npm install
+npm run dev    # local Worker, D1 and Durable Object bindings
+npm test       # Vitest
+npm run lint   # Biome
+npm run format # apply Biome formatting
+npm run check  # format check, lint, type checks and tests
+npm run deploy # Vite build, then wrangler deploy
 ```
 
-See the [deployment guide](docs/deployment.md) for local development, self-hosting, and GitHub Actions setup.
+See the [deployment guide](docs/deployment.md) for self-hosting and GitHub Actions setup.
 
 ## Data
 
