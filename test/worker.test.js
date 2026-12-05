@@ -381,6 +381,31 @@ test('renders a smaller first line when enabled', async () => {
   }
 });
 
+test('bumps only for values the widget actually shows', async () => {
+  const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
+  const script = pageScript(page);
+  const classes = new Set();
+  const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
+  const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {}, classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) } };
+  let socket, counts = { active: 10, today: 5, stream: null };
+  class MockWebSocket { constructor() { socket = this; } close() {} }
+  const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: MockWebSocket, location: { search: '?text=<subs_today>&channel=test', href: 'https://example.com/overlay', protocol: 'https:' }, setInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
+    fetch: async () => Response.json({ connected: true, active: counts.active, today: counts.today, stream: counts.stream, live: false }),
+    document: { querySelector: selector => selector === '.stage' ? stage : { hidden: true }, fonts: { ready: Promise.resolve() }, documentElement: { style: { setProperty() {} } } }, addEventListener() {} };
+  context.window = context;
+  vm.runInNewContext(script, context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sample.textContent, '5');
+  counts = { active: 11, today: 5, stream: null };
+  socket.onmessage({ data: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(classes.has('bump'), false);
+  counts = { active: 11, today: 6, stream: null };
+  socket.onmessage({ data: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(classes.has('bump'), true);
+});
+
 test('overlay defaults to no background and rejects unknown styles', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
   const script = pageScript(page);
