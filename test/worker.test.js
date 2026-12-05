@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import worker from '../src/index.js';
 import { LiveUpdates } from '../src/live.js';
-import { readFileSync } from 'node:fs';
+import { pageScript, sourceText } from '../tools/harness.js';
 
-const liveValuesScript = readFileSync(new URL('../src/live-values-client.js', import.meta.url), 'utf8');
+const liveValuesScript = sourceText('live-values-client.js');
 
 test('connects the owner and isolates verified events by channel', async () => {
   const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -207,7 +207,7 @@ test('rejects events when Kick public key is unavailable without logging secrets
 
 test('renders placeholders as text, including today, without interpreting HTML', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
-  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = pageScript(page);
   const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
   const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
   const rootStyle = { values: {}, setProperty(name, value) { this.values[name] = value; } };
@@ -256,7 +256,7 @@ test('renders placeholders as text, including today, without interpreting HTML',
 
 test('overlay marks stale only when the displayed value is stale', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
-  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = pageScript(page);
   const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
   const stage = { dataset: {}, style: { setProperty() {} }, querySelector: () => sample, setAttribute() {} };
   const indicator = { hidden: true };
@@ -278,7 +278,7 @@ test('overlay marks stale only when the displayed value is stale', async () => {
 
 test('overlay defaults to no background and rejects unknown styles', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
-  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = pageScript(page);
   for (const search of ['?text=Hello', '?text=Hello&background=invalid&speed=-5&bgcolor=bad&bgmotion=invalid']) {
     const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, textContent: '' };
     const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
@@ -294,7 +294,7 @@ test('overlay defaults to no background and rejects unknown styles', async () =>
 
 test('text speed scales both animation duration and glyph delay', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/overlay'), {})).text();
-  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = pageScript(page);
   for (const rate of [2, 1.75]) {
     const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0, replaceChildren() {}, append() {} };
     const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
@@ -392,9 +392,9 @@ test('live updates broadcast to connected widgets and cap connections', async ()
 
 test('builder uses the connected channel only for subscription values', async () => {
   const page = await (await worker.fetch(new Request('https://example.com/'), {})).text();
-  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = pageScript(page);
   const element = value => ({ value, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, setAttribute(name, value) { this[name] = value; } });
-  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
+  const elements = { '#channel': element(''), '#text': element('Subs: <subs_total>'), '#effect': element('shimmer'), '#speed': element('1'), '#speed-value': element(''), '#background': element('none'), '#background-settings': { hidden: true }, '#preview-status': element(''), '#animate-background': { ...element(''), checked: true }, '#color': element('#39ff14'), '#hue': element('110'), '#saturation': element('92'), '#brightness': element('100'), '#bg-color': element(''), '#bg-hue': element('110'), '#bg-saturation': element('92'), '#bg-brightness': element('100'), '#url': element(''), '#existing-url': element(''), '#load-widget': element(''), '#recent-widgets': { hidden: true }, '#clear-recent': element(''), '#connect': element(''), '#toast': element(''), '#toast-message': element(''), '#toast-dismiss': element(''), '#copy': element(''), '#account-photo': { dataset: { connected: '0' }, hidden: true }, '#account-initial': { hidden: false } };
   elements['#color-field'] = { querySelectorAll: () => [] };
   elements['#bg-color-field'] = { querySelectorAll: () => [] };
   elements['#toast'].dataset = {};
@@ -403,17 +403,20 @@ test('builder uses the connected channel only for subscription values', async ()
   elements['#color-marker'] = { style: {} };
   elements['#bg-color-square'] = { ...element(''), style: { setProperty() {} }, setPointerCapture() {}, hasPointerCapture() { return true; }, getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; } };
   elements['#bg-color-marker'] = { style: {} };
+  elements['#recent-list'] = { children: [], replaceChildren() { this.children = []; }, append(child) { this.children.push(child); } };
   const sample = { dataset: {}, style: { setProperty() {} }, clientWidth: 0 };
   const stage = { dataset: {}, style: { values: {}, setProperty(name, value) { this.values[name] = value; } }, querySelector: () => sample, setAttribute() {} };
   const rootStyle = { values: {}, setProperty(name, value) { this.values[name] = value; }, removeProperty(name) { delete this.values[name]; } };
   const timers = [];
   let previewCount = 42, previewSocket;
   class PreviewWebSocket { constructor() { previewSocket = this; } close() {} }
-  const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: PreviewWebSocket, location: { origin: 'https://example.com', href: 'https://example.com/', protocol: 'https:', search: '' }, addEventListener() {},
+  const stored = new Map();
+  const localStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) };
+  const context = { URL, URLSearchParams, Intl, Date, AbortController, WebSocket: PreviewWebSocket, localStorage, location: { origin: 'https://example.com', href: 'https://example.com/', protocol: 'https:', search: '' }, addEventListener() {},
     setTimeout(fn, delay) { const timer = { fn, delay }; timers.push(timer); return timer; }, clearTimeout(timer) { if (timer) timer.cleared = true; },
     setInterval(fn, delay) { const timer = { fn, delay }; timers.push(timer); return timer; }, clearInterval(timer) { if (timer) timer.cleared = true; },
     fetch: async () => Response.json({ connected: true, active: previewCount, today: 1, stream: 0, live: true }), navigator: { clipboard: { async writeText() {} } },
-    document: { querySelector: selector => selector === '.stage' ? stage : elements[selector], querySelectorAll: () => [], fonts: { ready: Promise.resolve() }, documentElement: { style: rootStyle } } };
+    document: { querySelector: selector => selector === '.stage' ? stage : elements[selector], querySelectorAll: () => [], createElement: tag => ({ tag, children: [], listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, append(child) { this.children.push(child); } }), fonts: { ready: Promise.resolve() }, documentElement: { style: rootStyle } } };
   context.window = context;
   vm.runInNewContext(script, context);
   assert.equal(elements['#url'].value, '');
@@ -447,6 +450,28 @@ test('builder uses the connected channel only for subscription values', async ()
   await elements['#copy'].listeners.click();
   assert.equal(elements['#toast-message'].textContent, 'URL copied.');
   assert.equal(elements['#toast'].dataset.kind, 'info');
+  assert.equal(elements['#recent-widgets'].hidden, false);
+  assert.equal(elements['#recent-list'].children.length, 1);
+  assert.equal(elements['#recent-list'].children[0].children[0].textContent, 'Hello');
+  elements['#text'].value = 'Changed';
+  elements['#text'].listeners.input();
+  elements['#recent-list'].children[0].children[0].listeners.click();
+  assert.equal(elements['#text'].value, 'Hello');
+  for (let i = 0; i < 10; i++) {
+    elements['#text'].value = 'Widget ' + i;
+    elements['#text'].listeners.input();
+    await elements['#copy'].listeners.click();
+  }
+  assert.equal(JSON.parse(stored.get('kickwidgets:recent')).length, 8);
+  assert.equal(JSON.parse(stored.get('kickwidgets:recent'))[0], elements['#url'].value);
+  const reload = { ...context };
+  reload.window = reload;
+  vm.runInNewContext(script, reload);
+  assert.equal(elements['#recent-widgets'].hidden, false);
+  assert.equal(elements['#recent-list'].children.length, 8);
+  elements['#clear-recent'].listeners.click();
+  assert.equal(elements['#recent-widgets'].hidden, true);
+  assert.equal(elements['#recent-list'].children.length, 0);
   elements['#toast-dismiss'].listeners.click();
   assert.equal(elements['#toast'].hidden, true);
   elements['#hue'].value = '0';
