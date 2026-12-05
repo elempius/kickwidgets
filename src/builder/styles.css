@@ -17,8 +17,27 @@ body {
   line-height: 1.5;
 }
 main {
-  width: min(100%, 720px);
+  width: min(100%, 1120px);
   margin: auto;
+}
+.page-intro,
+.faq {
+  max-width: 720px;
+}
+.builder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 32px;
+  align-items: start;
+}
+.controls {
+  min-width: 0;
+}
+.sidebar {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  min-width: 0;
 }
 h1 {
   margin: 0 0 16px;
@@ -245,6 +264,14 @@ a.action:hover {
   background: #1c241c;
   border-color: #536153;
 }
+button.action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button.action:disabled:hover {
+  background: #101410;
+  border-color: #303830;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -314,7 +341,70 @@ a.action:hover {
   background: #182018;
 }
 #preview-status {
-  margin: 0 0 16px;
+  margin: 12px 0 0;
+}
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+}
+.preview-header h2 {
+  padding: 0;
+}
+.preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.preview-backdrop {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+}
+.preview-backdrop button {
+  padding: 4px 6px;
+  border: 1px solid #303830;
+  border-radius: 2px;
+  background: #101410;
+  color: #a8b3a7;
+  font:
+    500 0.7rem "Space Grotesk",
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+.preview-backdrop button:hover {
+  background: #1c241c;
+  border-color: #536153;
+}
+.preview-backdrop button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: #e8eee7;
+}
+.preview-backdrop button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.preview-shell {
+  overflow: hidden;
+  border: 1px solid #252d25;
+  border-radius: 2px;
+}
+.preview-shell[data-preview="dark"] {
+  background: #080a08;
+}
+.preview-shell[data-preview="light"] {
+  background: #f2f2ee;
+}
+.preview-shell[data-preview="checker"] {
+  background-color: #cfcfc9;
+  background-image: conic-gradient(#e8e8e2 90deg, transparent 90deg 180deg, #e8e8e2 180deg 270deg, transparent 270deg);
+  background-size: 20px 20px;
+}
+.preview-shell .stage {
+  min-height: 170px;
 }
 .background-settings[hidden] {
   display: none;
@@ -451,6 +541,16 @@ a.action:hover {
 .faq code {
   color: var(--accent);
 }
+@media (max-width: 900px) {
+  .builder-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .sidebar {
+    position: static;
+  }
+}
+
 @media (max-width: 480px) {
   body {
     padding: 24px 16px;

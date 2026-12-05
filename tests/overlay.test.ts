@@ -186,7 +186,7 @@ it('shows the latest event for an event widget and replaces it', async () => {
     live: false,
     latest: { type: 'gifts', name: 'Alice', amount: 2, at: Date.now() },
   };
-  await mount('?kind=event&channel=test&kicksmsg=' + encodeURIComponent('{name} sent {amount} kicks'));
+  await mount(`?kind=event&channel=test&kicksmsg=${encodeURIComponent('{name} sent {amount} kicks')}`);
   expect(sample().textContent).toBe('Alice gifted 2 subs');
   expect(urls.some(url => url.includes('latest=1'))).toBe(true);
   expect(urls.some(url => url.includes('event='))).toBe(false);

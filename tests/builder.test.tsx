@@ -63,6 +63,7 @@ async function mount(options: MountOptions = {}) {
 
 const text = (): HTMLTextAreaElement => screen.getByLabelText('Widget text') as HTMLTextAreaElement;
 const output = (): HTMLInputElement => screen.getByLabelText('OBS Browser Source URL') as HTMLInputElement;
+const copyButton = (): HTMLButtonElement => screen.getByRole('button', { name: /^(Copy URL|Copied)$/ }) as HTMLButtonElement;
 const url = (): URL => new URL(output().value);
 const fieldset = (name: string): HTMLElement => screen.getByRole('group', { name });
 const type = (value: string): void => {
@@ -93,20 +94,28 @@ it('builds plain text URLs and keeps recent widgets', async () => {
   expect(output().value).toBe('');
   expect(document.querySelector('.sample')!.textContent).toBe('Subs: —');
   expect(screen.getByText('Log in with Kick to see live values.')).toBeTruthy();
-
-  fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
-  expect(screen.getByText('Log in with Kick to use live values.')).toBeTruthy();
+  expect(copyButton().disabled).toBe(true);
+  expect(screen.getByText('Log in with Kick to generate a live URL.')).toBeTruthy();
 
   type('Hello');
+  expect(copyButton().disabled).toBe(false);
+  const openPreview = screen.getByRole('link', { name: 'Open preview' });
+  expect(openPreview.getAttribute('href')).toBe(output().value);
+  fireEvent.click(screen.getByRole('button', { name: 'Light' }));
+  expect(document.querySelector<HTMLElement>('.preview-shell')!.dataset.preview).toBe('light');
+  fireEvent.click(screen.getByRole('button', { name: 'Checker' }));
+  expect(document.querySelector<HTMLElement>('.preview-shell')!.dataset.preview).toBe('checker');
+  fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
   expect(url().searchParams.get('text')).toBe('Hello');
   expect(url().searchParams.has('channel')).toBe(false);
   expect(url().searchParams.has('kind')).toBe(false);
   expect(url().searchParams.has('background')).toBe(false);
   expect(url().searchParams.has('speed')).toBe(false);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+  fireEvent.click(copyButton());
   await waitFor(() => expect(writeText).toHaveBeenCalled());
   expect(screen.getByText('URL copied.')).toBeTruthy();
+  await waitFor(() => expect(copyButton().textContent).toBe('Copied'));
   expect(document.querySelector<HTMLElement>('#recent-widgets')!.hidden).toBe(false);
   expect(screen.getByRole('button', { name: 'Hello' })).toBeTruthy();
 
@@ -117,7 +126,7 @@ it('builds plain text URLs and keeps recent widgets', async () => {
 
   for (let index = 0; index < 10; index++) {
     type(`Widget ${index}`);
-    fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+    fireEvent.click(copyButton());
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(index + 2));
   }
   const recent = JSON.parse(localStorage.getItem('kickwidgets:recent')!);

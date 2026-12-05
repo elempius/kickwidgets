@@ -215,8 +215,7 @@ export function createLiveValues(onChange: (values: LiveValues, state: LiveState
         let reason = 'network';
         try {
           const requestedDay = startOfDay(Date.now());
-          const query =
-            '/api/counts?channel=' + encodeURIComponent(slug) + '&day_start=' + requestedDay + (session.includeLatest ? '&latest=1' : '');
+          const query = `/api/counts?channel=${encodeURIComponent(slug)}&day_start=${requestedDay}${session.includeLatest ? '&latest=1' : ''}`;
           const response = await fetch(query, { cache: 'no-store', signal: controller.signal });
           if (!response.ok) {
             reason = `http_${response.status}`;

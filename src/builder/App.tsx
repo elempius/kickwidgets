@@ -54,6 +54,8 @@ export function App() {
   const [toast, setToast] = useState<ToastState | null>(() => (boot.notice ? { message: NOTICES[boot.notice], kind: 'error' } : null));
   const [recent, setRecent] = useState<string[]>(readRecent);
   const [existingUrl, setExistingUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [previewBackdrop, setPreviewBackdrop] = useState<'dark' | 'light' | 'checker'>('dark');
   const [preview, setPreview] = useState<{ values: LiveValues; state: LiveState; details: LiveDetails }>(() => ({
     values: emptyValues(),
     state: 'idle',
@@ -64,6 +66,7 @@ export function App() {
   const textarea = useRef<HTMLTextAreaElement | null>(null);
   const urlOutput = useRef<HTMLInputElement | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const live = useRef<LiveSubscription | null>(null);
   const lastPreviewChannel = useRef<string | null>(null);
   const connectedNoticeShown = useRef(false);
@@ -102,6 +105,7 @@ export function App() {
   useEffect(
     () => () => {
       clearTimeout(toastTimer.current);
+      clearTimeout(copyTimer.current);
       live.current?.stop();
     },
     [],
@@ -156,6 +160,20 @@ export function App() {
   })();
 
   const url = widgetUrl(draft, channel);
+  const urlHint = url
+    ? ''
+    : !isHexColor(draft.color)
+      ? 'Enter a valid text color.'
+      : draft.background !== 'none' && draft.backgroundColor && !isHexColor(draft.backgroundColor)
+        ? 'Enter a valid background color.'
+        : usesLive(draft.text) && session === null
+          ? 'Checking your Kick connection…'
+          : usesLive(draft.text) && !isChannelSlug(channel)
+            ? 'Log in with Kick to generate a live URL.'
+            : 'Adjust the settings to generate a URL.';
+  useEffect(() => {
+    setCopied(false);
+  }, [url]);
   const fontChoice = draft.font.startsWith('custom:') ? 'custom' : draft.font;
   const customFont = draft.font.startsWith('custom:') ? draft.font.slice(7) : '';
   const connectHref = `/auth/connect?color=${encodeURIComponent(isHexColor(draft.color) ? draft.color : '39ff14')}`;
@@ -176,13 +194,13 @@ export function App() {
   };
 
   const copy = async (): Promise<void> => {
-    if (!url) {
-      notify(!isChannelSlug(channel) && wantsLive ? 'Log in with Kick to use live values.' : 'Enter valid colors.', true);
-      return;
-    }
+    if (!url) return;
     setRecent(saveRecent(url));
     try {
       await navigator.clipboard.writeText(url);
+      setCopied(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 1600);
       notify('URL copied.');
     } catch {
       urlOutput.current?.select();
@@ -230,7 +248,7 @@ export function App() {
           onConnect={() => saveBeforeConnect(draft)}
         />
       </header>
-      <p>
+      <p class="page-intro">
         Create an animated text widget or a latest-event widget. Add live values where they apply, then copy its URL into an OBS Browser
         Source.
       </p>
@@ -264,238 +282,272 @@ export function App() {
         </button>
       </div>
 
-      {tab === 'text' && (
-        <>
-          <label for="text">
-            Widget text
-            <textarea
-              id="text"
-              ref={textarea}
-              maxLength={120}
-              rows={2}
-              spellcheck={false}
-              value={draft.text}
-              onInput={event => update({ text: event.currentTarget.value })}
-            />
-          </label>
-
-          <fieldset class="tokens" aria-label="Insert subscription value">
-            {TOKEN_BUTTONS.map(([token, label]) => (
-              <button class="action" type="button" onClick={() => insertToken(token)}>
-                {label}
-              </button>
-            ))}
-          </fieldset>
-        </>
-      )}
-
-      <label for="effect">
-        Text effect
-        <select id="effect" value={draft.effect} onChange={event => update({ effect: event.currentTarget.value as Effect })}>
-          {EFFECTS.map(effect => (
-            <option value={effect}>{effectLabel(effect)}</option>
-          ))}
-        </select>
-      </label>
-
-      <label for="font">
-        Font
-        <select
-          id="font"
-          value={fontChoice}
-          onChange={event => {
-            const value = event.currentTarget.value;
-            if (value === 'custom') update({ font: draft.font.startsWith('custom:') ? draft.font : 'custom:' });
-            else update({ font: value });
-          }}
-        >
-          <option value="grotesk">Space Grotesk</option>
-          <option value="system">System</option>
-          <option value="serif">Serif</option>
-          <option value="mono">Monospace</option>
-          <option value="custom">Custom…</option>
-        </select>
-      </label>
-
-      <label for="custom-font" id="custom-font-row" hidden={fontChoice !== 'custom'}>
-        Custom font family
-        <input
-          id="custom-font"
-          maxLength={120}
-          placeholder="Bebas Neue, sans-serif"
-          autocomplete="off"
-          spellcheck={false}
-          value={customFont}
-          onInput={event => update({ font: `custom:${event.currentTarget.value}` })}
-        />
-      </label>
-
-      <label for="speed">
-        <span class="speed-heading">
-          Text animation speed{' '}
-          <output id="speed-value" for="speed">
-            {draft.speed}×
-          </output>
-        </span>
-        <input
-          id="speed"
-          type="range"
-          min="0.5"
-          max="2"
-          step="0.25"
-          value={String(draft.speed)}
-          aria-valuetext={draft.speed === 1 ? 'Normal speed' : `${draft.speed} times speed`}
-          onInput={event => update({ speed: Number(event.currentTarget.value) as Speed })}
-        />
-      </label>
-
-      {tab === 'text' && (
-        <fieldset class="option-grid">
-          <legend>Options</legend>
-          <label class="option">
-            <input
-              id="small-first"
-              type="checkbox"
-              checked={draft.smallFirst}
-              onInput={event => update({ smallFirst: event.currentTarget.checked })}
-            />
-            Small first line
-          </label>
-          <label class="option">
-            <input id="bump" type="checkbox" checked={draft.bump} onInput={event => update({ bump: event.currentTarget.checked })} />
-            Bump when a count increases
-          </label>
-        </fieldset>
-      )}
-
-      {tab === 'event' && (
-        <fieldset class="messages">
-          <legend>Event wording</legend>
-          <p class="hint">
-            Use <code>{'{name}'}</code>, <code>{'{amount}'}</code>, and <code>{'{months}'}</code>. Leave blank for the English default.
-          </p>
-          {MESSAGE_FIELDS.map(([key, label, placeholder]) => (
-            <label for={`${key}-msg`}>
-              {label}
-              <input
-                id={`${key}-msg`}
-                maxLength={120}
-                placeholder={placeholder}
-                autocomplete="off"
-                spellcheck={false}
-                value={draft.messages[key]}
-                onInput={event => update({ messages: { ...draft.messages, [key]: event.currentTarget.value } })}
-              />
-            </label>
-          ))}
-        </fieldset>
-      )}
-
-      <ColorField prefix="" label="Text color" value={draft.color} onChange={color => update({ color })} />
-
-      <label for="background">
-        Background
-        <select
-          id="background"
-          value={draft.background}
-          onChange={event => update({ background: event.currentTarget.value as Background })}
-        >
-          {BACKGROUNDS.map(background => (
-            <option value={background}>
-              {{ none: 'None', brush: 'Brush stroke', panel: 'Angled panel', ink: 'Ink splatter' }[background]}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div id="background-settings" class="background-settings" hidden={draft.background === 'none'}>
-        <label class="checkbox">
-          <input
-            id="animate-background"
-            type="checkbox"
-            checked={draft.animateBackground}
-            onInput={event => update({ animateBackground: event.currentTarget.checked })}
-          />
-          Animate background
-        </label>
-        <ColorField
-          prefix="bg-"
-          label="Background color"
-          value={draft.backgroundColor}
-          onChange={color => update({ backgroundColor: color })}
-        />
-        <p class="hint">Leave the hex field empty to match the text color.</p>
-      </div>
-
-      <article>
-        <h2>
-          Preview
+      <div class="builder-grid">
+        <section class="controls" aria-label="Widget settings">
           {tab === 'text' && (
-            <button
-              id="preview-bump"
-              class="bump-preview"
-              type="button"
-              aria-label="Preview bump"
-              title="Preview bump"
-              onClick={() => {
-                if (stage.current) bumpWidget(stage.current);
+            <>
+              <label for="text">
+                Widget text
+                <textarea
+                  id="text"
+                  ref={textarea}
+                  maxLength={120}
+                  rows={2}
+                  spellcheck={false}
+                  value={draft.text}
+                  onInput={event => update({ text: event.currentTarget.value })}
+                />
+              </label>
+
+              <fieldset class="tokens" aria-label="Insert subscription value">
+                {TOKEN_BUTTONS.map(([token, label]) => (
+                  <button class="action" type="button" onClick={() => insertToken(token)}>
+                    {label}
+                  </button>
+                ))}
+              </fieldset>
+            </>
+          )}
+
+          <label for="effect">
+            Text effect
+            <select id="effect" value={draft.effect} onChange={event => update({ effect: event.currentTarget.value as Effect })}>
+              {EFFECTS.map(effect => (
+                <option value={effect}>{effectLabel(effect)}</option>
+              ))}
+            </select>
+          </label>
+
+          <label for="font">
+            Font
+            <select
+              id="font"
+              value={fontChoice}
+              onChange={event => {
+                const value = event.currentTarget.value;
+                if (value === 'custom') update({ font: draft.font.startsWith('custom:') ? draft.font : 'custom:' });
+                else update({ font: value });
               }}
             >
-              <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M8 5v14l11-7z" fill="currentColor" />
-              </svg>
-            </button>
+              <option value="grotesk">Space Grotesk</option>
+              <option value="system">System</option>
+              <option value="serif">Serif</option>
+              <option value="mono">Monospace</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </label>
+
+          <label for="custom-font" id="custom-font-row" hidden={fontChoice !== 'custom'}>
+            Custom font family
+            <input
+              id="custom-font"
+              maxLength={120}
+              placeholder="Bebas Neue, sans-serif"
+              autocomplete="off"
+              spellcheck={false}
+              value={customFont}
+              onInput={event => update({ font: `custom:${event.currentTarget.value}` })}
+            />
+          </label>
+
+          <label for="speed">
+            <span class="speed-heading">
+              Text animation speed{' '}
+              <output id="speed-value" for="speed">
+                {draft.speed}×
+              </output>
+            </span>
+            <input
+              id="speed"
+              type="range"
+              min="0.5"
+              max="2"
+              step="0.25"
+              value={String(draft.speed)}
+              aria-valuetext={draft.speed === 1 ? 'Normal speed' : `${draft.speed} times speed`}
+              onInput={event => update({ speed: Number(event.currentTarget.value) as Speed })}
+            />
+          </label>
+
+          {tab === 'text' && (
+            <fieldset class="option-grid">
+              <legend>Options</legend>
+              <label class="option">
+                <input
+                  id="small-first"
+                  type="checkbox"
+                  checked={draft.smallFirst}
+                  onInput={event => update({ smallFirst: event.currentTarget.checked })}
+                />
+                Small first line
+              </label>
+              <label class="option">
+                <input id="bump" type="checkbox" checked={draft.bump} onInput={event => update({ bump: event.currentTarget.checked })} />
+                Bump when a count increases
+              </label>
+            </fieldset>
           )}
-        </h2>
-        <WidgetPreview
-          draft={draft}
-          values={preview.values}
-          stage={stage}
-          eventKey={preview.details.latest ? `${preview.details.latest.at}:${preview.details.latest.type}` : null}
-        />
-        <p id="preview-status" class="hint" role="status" hidden={!status}>
-          {status}
-        </p>
-      </article>
 
-      <label for="url">
-        OBS Browser Source URL
-        <input id="url" ref={urlOutput} readonly value={url} />
-      </label>
-      <div class="actions">
-        <button class="action" id="copy" type="button" onClick={() => void copy()}>
-          Copy URL
-        </button>
+          {tab === 'event' && (
+            <fieldset class="messages">
+              <legend>Event wording</legend>
+              <p class="hint">
+                Use <code>{'{name}'}</code>, <code>{'{amount}'}</code>, and <code>{'{months}'}</code>. Leave blank for the English default.
+              </p>
+              {MESSAGE_FIELDS.map(([key, label, placeholder]) => (
+                <label for={`${key}-msg`}>
+                  {label}
+                  <input
+                    id={`${key}-msg`}
+                    maxLength={120}
+                    placeholder={placeholder}
+                    autocomplete="off"
+                    spellcheck={false}
+                    value={draft.messages[key]}
+                    onInput={event => update({ messages: { ...draft.messages, [key]: event.currentTarget.value } })}
+                  />
+                </label>
+              ))}
+            </fieldset>
+          )}
+
+          <ColorField prefix="" label="Text color" value={draft.color} onChange={color => update({ color })} />
+
+          <label for="background">
+            Background
+            <select
+              id="background"
+              value={draft.background}
+              onChange={event => update({ background: event.currentTarget.value as Background })}
+            >
+              {BACKGROUNDS.map(background => (
+                <option value={background}>
+                  {{ none: 'None', brush: 'Brush stroke', panel: 'Angled panel', ink: 'Ink splatter' }[background]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div id="background-settings" class="background-settings" hidden={draft.background === 'none'}>
+            <label class="checkbox">
+              <input
+                id="animate-background"
+                type="checkbox"
+                checked={draft.animateBackground}
+                onInput={event => update({ animateBackground: event.currentTarget.checked })}
+              />
+              Animate background
+            </label>
+            <ColorField
+              prefix="bg-"
+              label="Background color"
+              value={draft.backgroundColor}
+              onChange={color => update({ backgroundColor: color })}
+            />
+            <p class="hint">Leave the hex field empty to match the text color.</p>
+          </div>
+        </section>
+
+        <aside class="sidebar" aria-label="Preview and URL">
+          <article class="preview-panel">
+            <div class="preview-header">
+              <h2>Preview</h2>
+              <div class="preview-controls">
+                {tab === 'text' && (
+                  <button
+                    id="preview-bump"
+                    class="bump-preview"
+                    type="button"
+                    aria-label="Preview bump"
+                    title="Preview bump"
+                    onClick={() => {
+                      if (stage.current) bumpWidget(stage.current);
+                    }}
+                  >
+                    <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M8 5v14l11-7z" fill="currentColor" />
+                    </svg>
+                  </button>
+                )}
+                <fieldset class="preview-backdrop" aria-label="Preview background">
+                  {(['dark', 'light', 'checker'] as const).map(value => (
+                    <button type="button" aria-pressed={previewBackdrop === value} onClick={() => setPreviewBackdrop(value)}>
+                      {value === 'checker' ? 'Checker' : value[0].toUpperCase() + value.slice(1)}
+                    </button>
+                  ))}
+                </fieldset>
+              </div>
+            </div>
+            <div class="preview-shell" data-preview={previewBackdrop}>
+              <WidgetPreview
+                draft={draft}
+                values={preview.values}
+                stage={stage}
+                eventKey={preview.details.latest ? `${preview.details.latest.at}:${preview.details.latest.type}` : null}
+              />
+            </div>
+            <p id="preview-status" class="hint" role="status" hidden={!status}>
+              {status}
+            </p>
+          </article>
+
+          <label for="url">
+            OBS Browser Source URL
+            <input
+              id="url"
+              ref={urlOutput}
+              readonly
+              value={url}
+              placeholder="Your widget URL appears here"
+              aria-describedby={urlHint ? 'url-hint' : undefined}
+            />
+          </label>
+          <p id="url-hint" class="hint" hidden={!urlHint}>
+            {urlHint}
+          </p>
+          <div class="actions">
+            <button class="action" id="copy" type="button" disabled={!url} onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy URL'}
+            </button>
+            {url ? (
+              <a class="action" href={url} target="_blank" rel="noreferrer">
+                Open preview
+              </a>
+            ) : null}
+          </div>
+          {url ? (
+            <p class="hint">
+              {tab === 'event'
+                ? 'The event widget shows the latest subscription or Kicks gift for its channel; each new event replaces the previous one.'
+                : 'Log in with Kick to use subscription values. Today means the calendar day on your OBS computer. Counts start when the channel is connected.'}
+            </p>
+          ) : null}
+
+          <section id="recent-widgets" class="recent-widgets" hidden={!recent.length}>
+            <h3>Recent widgets</h3>
+            <ul id="recent-list">
+              {recent.map(item => (
+                <li>
+                  <button class="recent-widget" type="button" title="Load this widget" onClick={() => loadWidget(item)}>
+                    {recentLabel(item)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              id="clear-recent"
+              class="link"
+              type="button"
+              onClick={() => {
+                clearRecent();
+                setRecent([]);
+              }}
+            >
+              Clear recent widgets
+            </button>
+          </section>
+        </aside>
       </div>
-      <p class="hint">
-        {tab === 'event'
-          ? 'The event widget shows the latest subscription or Kicks gift for its channel; each new event replaces the previous one.'
-          : 'Log in with Kick to use subscription values. Today means the calendar day on your OBS computer. Counts start when the channel is connected.'}
-      </p>
-
-      <section id="recent-widgets" class="recent-widgets" hidden={!recent.length}>
-        <h3>Recent widgets</h3>
-        <ul id="recent-list">
-          {recent.map(item => (
-            <li>
-              <button class="recent-widget" type="button" title="Load this widget" onClick={() => loadWidget(item)}>
-                {recentLabel(item)}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button
-          id="clear-recent"
-          class="link"
-          type="button"
-          onClick={() => {
-            clearRecent();
-            setRecent([]);
-          }}
-        >
-          Clear recent widgets
-        </button>
-      </section>
 
       <Faq kind={tab} />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
