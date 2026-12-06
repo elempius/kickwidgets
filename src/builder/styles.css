@@ -437,6 +437,15 @@ button.action:disabled:hover {
   gap: 16px;
   flex-wrap: wrap;
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px auto;
+}
+.header-actions .account-controls {
+  margin: 0;
+}
 .account-controls {
   display: flex;
   align-items: center;
@@ -445,6 +454,9 @@ button.action:disabled:hover {
 }
 .account-controls .login {
   white-space: nowrap;
+}
+a.github {
+  background: transparent;
 }
 .account-controls .reconnect {
   display: grid;

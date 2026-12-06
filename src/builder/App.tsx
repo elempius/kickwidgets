@@ -1,4 +1,4 @@
-import { ExternalLink, Play, RotateCw } from 'lucide-preact';
+import { Code2, ExternalLink, Play, RotateCw } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createLiveValues, type LiveDetails, type LiveState, type LiveSubscription } from '../browser/live-values';
 import { applyTheme, bumpWidget } from '../browser/render-widget';
@@ -242,12 +242,18 @@ export function App() {
     <main>
       <header class="page-header">
         <h1>KickWidgets</h1>
-        <AccountControls
-          channel={session?.channel ?? null}
-          loading={session === null}
-          connectHref={connectHref}
-          onConnect={() => saveBeforeConnect(draft)}
-        />
+        <div class="header-actions">
+          <a class="action github" href="https://github.com/elempius/kickwidgets" target="_blank" rel="noreferrer">
+            <Code2 size={16} aria-hidden="true" />
+            GitHub
+          </a>
+          <AccountControls
+            channel={session?.channel ?? null}
+            loading={session === null}
+            connectHref={connectHref}
+            onConnect={() => saveBeforeConnect(draft)}
+          />
+        </div>
       </header>
       <p class="page-intro">
         Create an animated text widget or a latest-event widget. Add live values where they apply, then copy its URL into an OBS Browser

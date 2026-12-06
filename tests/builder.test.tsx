@@ -93,6 +93,7 @@ it('builds plain text URLs and keeps recent widgets', async () => {
   expect(text().value).toBe('Subs: <subs_total>');
   expect(output().value).toBe('');
   expect(document.querySelector('.sample')!.textContent).toBe('Subs: —');
+  expect(screen.getByRole('link', { name: 'GitHub' }).getAttribute('href')).toBe('https://github.com/elempius/kickwidgets');
   expect(screen.getByText('Log in with Kick to see live values.')).toBeTruthy();
   expect(copyButton().disabled).toBe(true);
   expect(screen.getByText('Log in with Kick to generate a live URL.')).toBeTruthy();
