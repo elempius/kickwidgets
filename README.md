@@ -47,13 +47,32 @@ KickWidgets is TypeScript: a Preact builder, a dependency-free overlay, and a Cl
 
 ```bash
 npm install
+npx wrangler@4 d1 execute kickwidgets --local --file=multichannel.sql
 npm run dev    # local Worker, D1 and Durable Object bindings
 npm test       # Vitest
 npm run check  # format, lint, types and tests
 npm run deploy # build, then wrangler deploy
 ```
 
-See the [deployment guide](docs/deployment.md) for self-hosting and GitHub Actions.
+### Self-hosting
+
+Change the Worker name and D1 database ID in `wrangler.toml` for your own deployment, then create the database and schema:
+
+```bash
+npx wrangler@4 login
+npx wrangler@4 d1 create kickwidgets
+npx wrangler@4 d1 execute kickwidgets --remote --file=multichannel.sql
+npm run deploy
+```
+
+In your [Kick developer app](https://kick.com/settings/developer), set the redirect URI to `https://<your-worker>/auth/callback` and the webhook URL to `https://<your-worker>/webhook`. Add the credentials as Worker secrets:
+
+```bash
+npx wrangler@4 secret put KICK_CLIENT_ID
+npx wrangler@4 secret put KICK_CLIENT_SECRET
+```
+
+For GitHub Actions deploys, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. The workflow runs `npm run check`, builds, and deploys on pushes to `main`.
 
 ## Data
 
