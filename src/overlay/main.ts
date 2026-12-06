@@ -48,4 +48,11 @@ const live = createLiveValues((next, _state, details) => {
 });
 
 show();
-live.set(settings.channel, usesLive(text), usesLatest(text), settings.messages);
+const wantsLatest = usesLatest(text);
+live.set(
+  settings.channel,
+  usesLive(text),
+  wantsLatest,
+  settings.messages,
+  wantsLatest ? { types: settings.events, minKicks: settings.minKicks } : undefined,
+);

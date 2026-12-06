@@ -4,6 +4,7 @@ import { channelConnection, counts } from './counts';
 import type { Env } from './env';
 import { json } from './http';
 import { KickRequestError, clearToken } from './kick';
+import { DEFAULT_MIN_KICKS, EVENT_TYPES, type EventFilters } from '../shared/types';
 import { lastChannel } from './session';
 import { webhook } from './webhook';
 
@@ -63,8 +64,20 @@ export default {
         if (!Number.isSafeInteger(dayStart) || dayStart > now || dayStart < now - 26 * 60 * 60 * 1000) {
           return json({ error: 'Invalid day start' }, 400);
         }
+        const typesParam = url.searchParams.get('types');
+        const requestedTypes = typesParam === null ? null : EVENT_TYPES.filter(type => typesParam.split(',').includes(type));
+        if (typesParam !== null && !requestedTypes?.length) return json({ error: 'Invalid event types' }, 400);
+        const kicksParam = url.searchParams.get('kicksmin');
+        const minKicks = kicksParam === null ? undefined : Number(kicksParam);
+        if (minKicks !== undefined && (!Number.isSafeInteger(minKicks) || minKicks < 1)) {
+          return json({ error: 'Invalid Kicks minimum' }, 400);
+        }
+        const filters: EventFilters | undefined =
+          requestedTypes || minKicks !== undefined
+            ? { types: requestedTypes ?? [...EVENT_TYPES], minKicks: minKicks ?? DEFAULT_MIN_KICKS }
+            : undefined;
         try {
-          return json(await counts(env, slug, dayStart, url.searchParams.get('latest') === '1'));
+          return json(await counts(env, slug, dayStart, url.searchParams.get('latest') === '1', filters));
         } catch (error) {
           if (error instanceof KickRequestError && error.status === 401) clearToken(env);
           const detail =

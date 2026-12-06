@@ -1,6 +1,6 @@
 import { latestValues } from '../shared/events';
 import { COUNT_TOKENS, emptyValues, type CountToken, type LiveValues } from '../shared/tokens';
-import type { LatestEvent, Messages } from '../shared/types';
+import type { EventFilters, LatestEvent, Messages } from '../shared/types';
 
 const TTL = 60_000;
 
@@ -29,6 +29,7 @@ interface Session {
   channel: string;
   key: string;
   includeLatest: boolean;
+  filters?: EventFilters;
   messages: Messages;
   latest: unknown;
   fields: Fields;
@@ -97,7 +98,7 @@ function saveCache(session: Session): void {
 }
 
 export interface LiveSubscription {
-  set(channel: string, enabled?: boolean, includeLatest?: boolean, messages?: Messages): void;
+  set(channel: string, enabled?: boolean, includeLatest?: boolean, messages?: Messages, filters?: EventFilters): void;
   stop(): void;
 }
 
@@ -129,10 +130,20 @@ export function createLiveValues(onChange: (values: LiveValues, state: LiveState
     closeSocket(session);
   }
 
-  function set(channel: string, enabled = true, includeLatest = false, messages: Messages | undefined = undefined): void {
+  function set(
+    channel: string,
+    enabled = true,
+    includeLatest = false,
+    messages: Messages | undefined = undefined,
+    filters: EventFilters | undefined = undefined,
+  ): void {
     const template = messages ?? ({ new: '', renewal: '', gifts: '', kicks: '' } as Messages);
     const slug = enabled && /^[a-z0-9_-]{1,25}$/i.test(channel) ? channel.toLowerCase() : '';
-    if (current?.channel === slug && current.includeLatest === includeLatest) {
+    if (
+      current?.channel === slug &&
+      current.includeLatest === includeLatest &&
+      JSON.stringify(current.filters) === JSON.stringify(filters)
+    ) {
       if (JSON.stringify(current.messages) !== JSON.stringify(template)) {
         current.messages = template;
         current.republish?.();
@@ -150,6 +161,7 @@ export function createLiveValues(onChange: (values: LiveValues, state: LiveState
       channel: slug,
       key,
       includeLatest,
+      filters,
       messages: template,
       latest: null,
       fields: readCache(key),

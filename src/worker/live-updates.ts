@@ -1,9 +1,11 @@
-import { EVENT_TYPES, MIN_KICKS_GIFT, type LatestEvent } from '../shared/types';
+import { DEFAULT_MIN_KICKS, EVENT_TYPES, type EventFilters, type EventType, type LatestEvent } from '../shared/types';
 
 // A browser tab gets one widget, so ten sockets per IP leaves room for reloads and multiple sources.
 const PER_IP_LIMIT = 10;
 const TTL = 24 * 60 * 60 * 1000;
-const LATEST_KEY = 'latest';
+const EVENTS_KEY = 'events';
+const LEGACY_LATEST_KEY = 'latest';
+const EVENTS_LIMIT = 50;
 const TYPES = [...EVENT_TYPES];
 
 const clientIp = (request: Request): string => request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -16,7 +18,7 @@ const socketIp = (socket: WebSocket): string => {
   }
 };
 
-const isLatest = (value: unknown): value is LatestEvent => {
+const isEvent = (value: unknown): value is LatestEvent => {
   if (!value || typeof value !== 'object') return false;
   const event = value as LatestEvent;
   return (
@@ -24,8 +26,20 @@ const isLatest = (value: unknown): value is LatestEvent => {
     typeof event.name === 'string' &&
     event.name.length <= 40 &&
     Number.isFinite(event.at) &&
-    (event.type !== 'kicks' || (event.amount ?? 0) >= MIN_KICKS_GIFT)
+    (event.type !== 'kicks' || Number.isSafeInteger(event.amount))
   );
+};
+
+const eventKey = (event: LatestEvent): string => `${event.at}:${event.type}:${event.name}`;
+
+const parseTypes = (value: string | null): EventType[] => {
+  if (value === null) return TYPES;
+  return TYPES.filter(type => value.split(',').includes(type));
+};
+
+const parseMinKicks = (value: string | null): number => {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : DEFAULT_MIN_KICKS;
 };
 
 export class LiveUpdates implements DurableObject {
@@ -39,15 +53,16 @@ export class LiveUpdates implements DurableObject {
     const url = new URL(request.url);
     const path = url.pathname;
     if (request.method === 'GET' && path === '/latest') {
-      return Response.json({ latest: await this.readLatest() });
+      const filters: EventFilters = {
+        types: parseTypes(url.searchParams.get('types')),
+        minKicks: parseMinKicks(url.searchParams.get('kicksmin')),
+      };
+      return Response.json({ latest: await this.findLatest(filters) });
     }
     if (request.method === 'POST' && path === '/notify') {
       try {
         const latest = ((await request.json()) as { latest?: unknown } | null)?.latest;
-        if (isLatest(latest) && this.state.storage) {
-          await this.state.storage.put(LATEST_KEY, latest);
-          await this.scheduleCleanup();
-        }
+        if (isEvent(latest) && this.state.storage) await this.remember(latest);
       } catch {
         // Notifications without a body still refresh widgets.
       }
@@ -75,47 +90,43 @@ export class LiveUpdates implements DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private async readLatest(): Promise<LatestEvent | null> {
-    if (!this.state.storage) return null;
+  private async readEvents(): Promise<LatestEvent[]> {
+    if (!this.state.storage) return [];
     try {
-      const stored = await this.state.storage.get<LatestEvent>(LATEST_KEY);
-      if (stored) {
-        if (isLatest(stored) && Date.now() - stored.at < TTL) return stored;
-        await this.state.storage.delete(LATEST_KEY);
-        return null;
-      }
-      // Collapse the per-type keys kept by the previous release into one latest event.
-      let newest: LatestEvent | null = null;
-      for (const type of TYPES) {
-        const legacy = await this.state.storage.get<LatestEvent>(`latest:${type}`);
-        if (!legacy) continue;
-        await this.state.storage.delete(`latest:${type}`);
-        if (isLatest(legacy) && Date.now() - legacy.at < TTL && (!newest || legacy.at > newest.at)) {
-          newest = legacy;
-        }
-      }
-      if (newest) await this.state.storage.put(LATEST_KEY, newest);
-      return newest;
+      const stored = await this.state.storage.get<LatestEvent[]>(EVENTS_KEY);
+      if (Array.isArray(stored) && stored.length) return stored.filter(isEvent);
+      // Seed the history from the single latest event kept by the previous release.
+      const legacy = await this.state.storage.get<LatestEvent>(LEGACY_LATEST_KEY);
+      const events = legacy && isEvent(legacy) ? [legacy] : [];
+      if (events.length) await this.state.storage.put(EVENTS_KEY, events);
+      await this.state.storage.delete(LEGACY_LATEST_KEY);
+      return events;
     } catch {
-      return null;
+      return [];
     }
   }
 
-  private async scheduleCleanup(): Promise<void> {
+  private async remember(event: LatestEvent): Promise<void> {
     if (!this.state.storage) return;
     try {
-      const stored = await this.state.storage.get<LatestEvent>(LATEST_KEY);
-      if (stored && Number.isFinite(stored.at) && this.state.storage.setAlarm) {
-        await this.state.storage.setAlarm(Math.max(Date.now() + 1000, stored.at + TTL));
-      }
-    } catch {}
+      const events = await this.readEvents();
+      const next = [event, ...events.filter(old => eventKey(old) !== eventKey(event))]
+        .filter(old => Date.now() - old.at < TTL)
+        .slice(0, EVENTS_LIMIT);
+      await this.state.storage.put(EVENTS_KEY, next);
+    } catch {
+      // A failed write only costs the widget this update.
+    }
   }
 
-  async alarm(): Promise<void> {
-    if (this.state.storage) {
-      await this.readLatest();
-      await this.scheduleCleanup();
-    }
+  private async findLatest(filters: EventFilters): Promise<LatestEvent | null> {
+    const now = Date.now();
+    return (
+      (await this.readEvents()).find(
+        event =>
+          now - event.at < TTL && filters.types.includes(event.type) && (event.type !== 'kicks' || (event.amount ?? 0) >= filters.minKicks),
+      ) ?? null
+    );
   }
 
   async webSocketMessage(socket: WebSocket): Promise<void> {

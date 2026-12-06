@@ -3,8 +3,10 @@ import { usesLatest, usesLive } from '../shared/tokens';
 import {
   BACKGROUNDS,
   DEFAULT_COLOR,
+  DEFAULT_MIN_KICKS,
   DEFAULT_TEXT,
   EFFECTS,
+  EVENT_TYPES,
   EVENT_TEXT,
   FONT_PRESETS,
   SPEEDS,
@@ -38,6 +40,8 @@ const initialSettings = (kind: WidgetKind = 'text'): WidgetSettings => ({
   bump: false,
   font: 'grotesk',
   kind,
+  events: [...EVENT_TYPES],
+  minKicks: DEFAULT_MIN_KICKS,
   messages: emptyMessages(),
   speed: 1,
 });
@@ -75,6 +79,8 @@ function readSaved(): WidgetSettings | null {
     if (typeof raw.backgroundColor === 'string') {
       draft.backgroundColor = raw.backgroundColor.replace(/^#/, '');
     }
+    if (Array.isArray(raw.events)) draft.events = EVENT_TYPES.filter(type => raw.events.includes(type));
+    if (Number.isSafeInteger(raw.minKicks) && raw.minKicks >= 1) draft.minKicks = raw.minKicks;
     for (const key of Object.keys(draft.messages) as (keyof typeof draft.messages)[]) {
       if (typeof raw.messages?.[key] === 'string') draft.messages[key] = raw.messages[key];
     }
@@ -131,6 +137,8 @@ export function saveBeforeConnect(draft: WidgetSettings): void {
         font: fontChoice,
         customFont: draft.font.startsWith('custom:') ? draft.font.slice(7) : '',
         messages: draft.messages,
+        events: draft.events,
+        minKicks: draft.minKicks,
         color: `#${draft.color}`,
       }),
     );
@@ -153,6 +161,8 @@ export function validateWidgetUrl(value: string): URL | null {
 export function widgetUrl(draft: WidgetSettings, channel: string): string {
   if (!isHexColor(draft.color)) return '';
   if (draft.background !== 'none' && draft.backgroundColor && !isHexColor(draft.backgroundColor)) return '';
+  if (draft.kind === 'event' && draft.events.length === 0) return '';
+  if (draft.kind === 'event' && draft.events.includes('kicks') && draft.minKicks < 1) return '';
   if (usesLive(draft.text) && !isChannelSlug(channel)) return '';
   const url = new URL('/overlay', location.origin);
   url.search = widgetSearchParams({ ...draft, channel: channel.toLowerCase() }).toString();

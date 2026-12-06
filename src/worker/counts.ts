@@ -1,4 +1,4 @@
-import type { LatestEvent } from '../shared/types';
+import type { EventFilters, LatestEvent } from '../shared/types';
 import type { Env } from './env';
 import { timed } from './http';
 import { KickRequestError, kickChannel } from './kick';
@@ -30,7 +30,7 @@ const emptyCounts = (): Counts => ({
   latest: null,
 });
 
-export async function counts(env: Env, slug: string, dayStart: number, includeLatest = false): Promise<Counts> {
+export async function counts(env: Env, slug: string, dayStart: number, includeLatest = false, filters?: EventFilters): Promise<Counts> {
   const connection = await channelConnection(env, slug);
   if (!connection?.ready) return emptyCounts();
 
@@ -62,7 +62,8 @@ export async function counts(env: Env, slug: string, dayStart: number, includeLa
   let latest: LatestEvent | null = null;
   if (includeLatest) {
     try {
-      const response = await env.LIVE.getByName(String(connection.broadcaster_id)).fetch('https://live.internal/latest', {
+      const query = filters ? `?types=${encodeURIComponent(filters.types.join(','))}&kicksmin=${filters.minKicks}` : '';
+      const response = await env.LIVE.getByName(String(connection.broadcaster_id)).fetch(`https://live.internal/latest${query}`, {
         signal: timed(),
       });
       if (response.ok) {

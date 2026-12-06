@@ -45,12 +45,14 @@ h1 {
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1.2;
+  text-wrap: balance;
 }
 p,
 .hint {
   color: #b8c2b7;
   font-size: 0.95rem;
   line-height: 1.6;
+  text-wrap: pretty;
 }
 label {
   display: grid;
@@ -79,6 +81,50 @@ select:focus-visible,
 textarea:focus-visible,
 button:focus-visible,
 a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #445044;
+  border-radius: 999px;
+  background: #0d100d;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #b8c2b7;
+  transition:
+    transform 0.15s ease,
+    background-color 0.15s ease;
+}
+input[type="checkbox"]:hover {
+  border-color: #536153;
+}
+input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[type="checkbox"]:checked::before {
+  background: #080a08;
+  transform: translateX(14px);
+}
+input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -266,18 +312,43 @@ a.action:hover {
   background: #1c241c;
   border-color: #536153;
 }
-button.action:disabled {
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #a8b3a7;
+  cursor: pointer;
+  text-decoration: none;
+}
+.icon-button:hover {
+  background: #1c241c;
+  color: #fff;
+}
+.icon-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-button.action:disabled:hover {
-  background: #101410;
-  border-color: #303830;
+.icon-button:disabled:hover {
+  background: transparent;
 }
-.actions {
+.icon-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.url-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: 6px;
+}
+.url-row input {
+  flex: 1;
+  min-width: 0;
 }
 #url {
   font-size: 0.9rem;
@@ -285,11 +356,27 @@ button.action:disabled:hover {
 .tokens {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
-.tokens button {
-  padding: 6px 10px;
-  font-size: 0.85rem;
+button.token {
+  padding: 5px 9px;
+  border: 1px solid #303830;
+  border-radius: 2px;
+  background: transparent;
+  color: #b8c2b7;
+  font:
+    500 0.8rem "Space Grotesk",
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+button.token:hover {
+  border-color: #536153;
+  color: #fff;
+}
+button.token:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .import-widget {
   margin: 20px 0 28px;
@@ -359,35 +446,34 @@ button.action:disabled:hover {
 .preview-header h2 {
   padding: 0;
 }
-.preview-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 .preview-backdrop {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
-}
-.preview-backdrop button {
-  padding: 4px 6px;
+  padding: 2px;
   border: 1px solid #303830;
   border-radius: 2px;
-  background: #101410;
+  background: #0d100d;
+}
+.preview-backdrop button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: transparent;
   color: #a8b3a7;
-  font:
-    500 0.7rem "Space Grotesk",
-    "Segoe UI",
-    sans-serif;
   cursor: pointer;
 }
 .preview-backdrop button:hover {
   background: #1c241c;
-  border-color: #536153;
+  color: #fff;
 }
 .preview-backdrop button[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: #e8eee7;
+  background: #1c241c;
+  color: var(--accent);
 }
 .preview-backdrop button:focus-visible {
   outline: 2px solid var(--accent);
@@ -424,12 +510,6 @@ button.action:disabled:hover {
   gap: 10px;
   margin: 0 0 18px;
 }
-.checkbox input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: #39ff14;
-}
 .page-header {
   display: flex;
   align-items: flex-start;
@@ -454,9 +534,6 @@ button.action:disabled:hover {
 }
 .account-controls .login {
   white-space: nowrap;
-}
-a.github {
-  background: transparent;
 }
 .account-controls .reconnect {
   display: grid;
@@ -550,6 +627,7 @@ a.github {
   cursor: pointer;
   font-size: 1rem;
   font-weight: 600;
+  text-wrap: pretty;
 }
 .faq summary:focus-visible {
   outline: 2px solid var(--accent);
@@ -655,33 +733,6 @@ a.github {
   resize: vertical;
 }
 
-.bump-preview {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  padding: 4px 6px;
-  border: 1px solid #303830;
-  border-radius: 2px;
-  background: #101410;
-  color: #b8c2b7;
-  font:
-    500 0.7rem "Space Grotesk",
-    "Segoe UI",
-    sans-serif;
-  cursor: pointer;
-}
-.bump-preview:hover,
-.bump-preview:active {
-  border-color: #536153;
-  background: #1c241c;
-  color: #fff;
-}
-.bump-preview:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 fieldset.option-grid {
   display: flex;
   flex-wrap: wrap;
@@ -701,12 +752,6 @@ fieldset.option-grid legend {
   margin: 0;
   color: #c0c9bf;
   font-size: 0.875rem;
-}
-.option input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: #39ff14;
 }
 
 #custom-font-row[hidden] {

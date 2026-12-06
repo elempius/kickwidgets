@@ -93,7 +93,7 @@ it('builds plain text URLs and keeps recent widgets', async () => {
   expect(text().value).toBe('Subs: <subs_total>');
   expect(output().value).toBe('');
   expect(document.querySelector('.sample')!.textContent).toBe('Subs: —');
-  expect(screen.getByRole('link', { name: 'GitHub' }).getAttribute('href')).toBe('https://github.com/elempius/kickwidgets');
+  expect(screen.getByRole('link', { name: 'KickWidgets on GitHub' }).getAttribute('href')).toBe('https://github.com/elempius/kickwidgets');
   expect(screen.getByText('Log in with Kick to see live values.')).toBeTruthy();
   expect(copyButton().disabled).toBe(true);
   expect(screen.getByText('Log in with Kick to generate a live URL.')).toBeTruthy();
@@ -102,11 +102,11 @@ it('builds plain text URLs and keeps recent widgets', async () => {
   expect(copyButton().disabled).toBe(false);
   const openPreview = screen.getByRole('link', { name: 'Open preview' });
   expect(openPreview.getAttribute('href')).toBe(output().value);
-  fireEvent.click(screen.getByRole('button', { name: 'Light' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Light preview' }));
   expect(document.querySelector<HTMLElement>('.preview-shell')!.dataset.preview).toBe('light');
-  fireEvent.click(screen.getByRole('button', { name: 'Checker' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Checker preview' }));
   expect(document.querySelector<HTMLElement>('.preview-shell')!.dataset.preview).toBe('checker');
-  fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dark preview' }));
   expect(url().searchParams.get('text')).toBe('Hello');
   expect(url().searchParams.has('channel')).toBe(false);
   expect(url().searchParams.has('kind')).toBe(false);
@@ -116,7 +116,7 @@ it('builds plain text URLs and keeps recent widgets', async () => {
   fireEvent.click(copyButton());
   await waitFor(() => expect(writeText).toHaveBeenCalled());
   expect(screen.getByText('URL copied.')).toBeTruthy();
-  await waitFor(() => expect(copyButton().textContent).toBe('Copied'));
+  await waitFor(() => expect(copyButton().getAttribute('aria-label')).toBe('Copied'));
   expect(document.querySelector<HTMLElement>('#recent-widgets')!.hidden).toBe(false);
   expect(screen.getByRole('button', { name: 'Hello' })).toBeTruthy();
 
@@ -163,6 +163,34 @@ it('keeps the text and event widgets fully separate', async () => {
   expect((screen.getByLabelText('Background') as HTMLSelectElement).value).toBe('panel');
 
   fireEvent.click(screen.getByRole('tab', { name: 'Latest event' }));
+});
+
+it('filters event types and the Kicks minimum', async () => {
+  await mount({ channel: 'streamer' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Latest event' }));
+  const group = screen.getByRole('group', { name: 'Show events for' });
+  for (const label of ['New subscribers', 'Renewals', 'Gifted subscriptions', 'Kicks gifts']) {
+    expect((within(group).getByLabelText(label) as HTMLInputElement).checked).toBe(true);
+  }
+  expect(url().searchParams.has('events')).toBe(false);
+  expect(url().searchParams.has('kicksmin')).toBe(false);
+
+  fireEvent.input(within(group).getByLabelText('Gifted subscriptions'), { target: { checked: false } });
+  expect(url().searchParams.get('events')).toBe('new,renewal,kicks');
+  fireEvent.input(screen.getByLabelText('Minimum Kicks gift'), { target: { value: '500' } });
+  expect(url().searchParams.get('kicksmin')).toBe('500');
+
+  fireEvent.input(within(group).getByLabelText('Kicks gifts'), { target: { checked: false } });
+  expect(url().searchParams.get('events')).toBe('new,renewal');
+  expect(url().searchParams.has('kicksmin')).toBe(false);
+  expect(screen.queryByLabelText('Minimum Kicks gift')).toBeNull();
+
+  for (const label of ['New subscribers', 'Renewals']) {
+    fireEvent.input(within(group).getByLabelText(label), { target: { checked: false } });
+  }
+  expect(output().value).toBe('');
+  expect(screen.getByText('Select at least one event type.')).toBeTruthy();
+  expect(copyButton().disabled).toBe(true);
 });
 
 it('shows the latest event and replaces it with the next one', async () => {
@@ -421,7 +449,4 @@ it('previews live values, marks stale data and bumps on increases', async () => 
   sockets.at(-1)!.emit();
   await waitFor(() => expect(screen.getByText('Showing recent values (up to 60 seconds old).')).toBeTruthy());
   expect(document.querySelector('.sample')!.textContent).toBe('Subs: 43');
-
-  fireEvent.click(screen.getByRole('button', { name: 'Preview bump' }));
-  expect(document.querySelector('.stage')!.classList.contains('bump')).toBe(true);
 });

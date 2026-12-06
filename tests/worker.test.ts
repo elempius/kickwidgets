@@ -92,6 +92,7 @@ it('connects the owner and isolates verified events by channel', async () => {
   const notifications: string[] = [];
   const notificationBodies: LatestEvent[] = [];
   const upgrades: Array<{ id: string; url: string }> = [];
+  const latestCalls: string[] = [];
   let latestFixture: LatestEvent = { type: 'gifts', name: 'Alice', amount: 2, at: Date.now() };
   const liveBinding = {
     getByName(id: string) {
@@ -102,7 +103,10 @@ it('connects the owner and isolates verified events by channel', async () => {
             return new Response('upgraded');
           }
           const url = new URL(input);
-          if (url.pathname === '/latest') return Response.json({ latest: latestFixture });
+          if (url.pathname === '/latest') {
+            latestCalls.push(url.search);
+            return Response.json({ latest: latestFixture });
+          }
           expect(options?.method).toBe('POST');
           if (notificationFails) throw new Error('Live service unavailable');
           notifications.push(id);
@@ -304,7 +308,6 @@ it('connects the owner and isolates verified events by channel', async () => {
     expect(notificationBodies.at(-1)).toMatchObject({ type: 'kicks', name: 'Alice', amount: 500 });
     expect(Number.isFinite(notificationBodies.at(-1)!.at)).toBe(true);
 
-    const beforeSmallKicks = notificationBodies.length;
     expect(
       (
         await send('11', 'kicks.gifted', {
@@ -315,7 +318,7 @@ it('connects the owner and isolates verified events by channel', async () => {
         })
       ).status,
     ).toBe(200);
-    expect(notificationBodies.length).toBe(beforeSmallKicks);
+    expect(notificationBodies.at(-1)).toMatchObject({ type: 'kicks', amount: 99 });
     expect(
       (
         await send('12', 'kicks.gifted', {
@@ -434,6 +437,15 @@ it('connects the owner and isolates verified events by channel', async () => {
       await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&latest=1'), env)
     ).json()) as any;
     expect(withLatest.latest).toMatchObject({ name: 'Alice', amount: 2, type: 'gifts' });
+
+    const withFilters = (await (
+      await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&latest=1&types=gifts,kicks&kicksmin=250'), env)
+    ).json()) as any;
+    expect(withFilters.latest).toMatchObject({ type: 'gifts' });
+    expect(decodeURIComponent(latestCalls.at(-1)!)).toBe('?types=gifts,kicks&kicksmin=250');
+    expect((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&types=bogus'), env)).status).toBe(400);
+    expect((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&kicksmin=0'), env)).status).toBe(400);
+    expect((await worker.fetch(new Request('https://example.com/api/counts?channel=streamer&kicksmin=abc'), env)).status).toBe(400);
 
     latestFixture = { type: 'kicks', name: 'Alice', amount: 500, at: Date.now() };
     const withKicks = (await (
@@ -601,64 +613,51 @@ it('live updates broadcast to connected widgets and cap connections', async () =
   } as unknown as WebSocket);
   expect(closeCode).toBe(1000);
 
-  const storage = new Map<string, LatestEvent>();
+  const storage = new Map<string, unknown>();
   const stored = new LiveUpdates({
     getWebSockets: () => [],
     storage: {
       async get(key: string) {
         return storage.get(key);
       },
-      async put(key: string, value: LatestEvent) {
+      async put(key: string, value: unknown) {
         storage.set(key, value);
       },
       async delete(key: string) {
         storage.delete(key);
       },
-      async setAlarm() {},
     },
   } as unknown as DurableObjectState);
-  const notify = (latest: unknown) =>
-    stored.fetch(new Request('https://live.internal/notify', { method: 'POST', body: JSON.stringify({ latest }) }));
+  const latest = async (query = '') => (await (await stored.fetch(new Request(`https://live.internal/latest${query}`))).json()) as any;
+  const notify = (event: unknown) =>
+    stored.fetch(new Request('https://live.internal/notify', { method: 'POST', body: JSON.stringify({ latest: event }) }));
 
-  await notify({ type: 'gifts', name: 'Alice', amount: 2, at: Date.now() });
-  expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest.name).toBe('Alice');
+  const now = Date.now();
+  await notify({ type: 'gifts', name: 'Alice', amount: 2, at: now });
+  expect((await latest()).latest.name).toBe('Alice');
   await stored.fetch(new Request('https://live.internal/notify', { method: 'POST', body: 'not json' }));
-  expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest.amount).toBe(2);
+  expect((await latest()).latest.amount).toBe(2);
 
-  await notify({ type: 'new', name: 'Carol', at: Date.now() });
-  expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest.name).toBe('Carol');
-  await stored.alarm();
-  expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest.name).toBe('Carol');
+  await notify({ type: 'new', name: 'Carol', at: now + 1 });
+  expect((await latest()).latest.name).toBe('Carol');
+  expect((await latest('?types=gifts')).latest.name).toBe('Alice');
+  expect((await latest('?types=new')).latest.name).toBe('Carol');
 
-  storage.set('latest', { type: 'gifts', name: 'Dave', amount: 1, at: Date.now() - 25 * 60 * 60 * 1000 });
-  expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest).toBe(null);
+  await notify({ type: 'kicks', name: 'Small', amount: 1, at: now + 2 });
+  expect((await latest('?types=kicks')).latest).toBe(null);
+  expect((await latest('?types=kicks&kicksmin=1')).latest.name).toBe('Small');
+  await notify({ type: 'kicks', name: 'Big', amount: 500, at: now + 3 });
+  expect((await latest('?types=kicks')).latest.name).toBe('Big');
+  expect((await latest('?types=kicks&kicksmin=501')).latest).toBe(null);
+  expect((await latest()).latest.name).toBe('Big');
 
-  storage.set('latest', { type: 'kicks', name: 'Small', amount: 1, at: Date.now() });
-  expect(((await (await stored.fetch(new Request('https://live.internal/latest'))).json()) as any).latest).toBe(null);
+  storage.set('latest', { type: 'gifts', name: 'Dave', amount: 2, at: now });
+  storage.delete('events');
+  expect((await latest()).latest.name).toBe('Dave');
+  expect(storage.get('events')).toHaveLength(1);
+  expect(storage.has('latest')).toBe(false);
 
-  const legacy = new Map<string, LatestEvent>([
-    ['latest:new', { type: 'new', name: 'Bob', at: Date.now() - 60_000 }],
-    ['latest:gifts', { type: 'gifts', name: 'Alice', amount: 2, at: Date.now() - 10_000 }],
-    ['latest:renewal', { type: 'renewal', name: 'Stale', months: 2, at: Date.now() - 25 * 60 * 60 * 1000 }],
-  ]);
-  const migrated = new LiveUpdates({
-    getWebSockets: () => [],
-    storage: {
-      async get(key: string) {
-        return legacy.get(key);
-      },
-      async put(key: string, value: LatestEvent) {
-        legacy.set(key, value);
-      },
-      async delete(key: string) {
-        legacy.delete(key);
-      },
-      async setAlarm() {},
-    },
-  } as unknown as DurableObjectState);
-  const migratedLatest = ((await (await migrated.fetch(new Request('https://live.internal/latest'))).json()) as any).latest;
-  expect(migratedLatest).toMatchObject({ type: 'gifts', name: 'Alice' });
-  expect(legacy.get('latest')).toMatchObject({ type: 'gifts' });
-  expect(legacy.has('latest:new')).toBe(false);
-  expect(legacy.has('latest:renewal')).toBe(false);
+  storage.set('latest', { type: 'gifts', name: 'Old', amount: 1, at: now - 25 * 60 * 60 * 1000 });
+  storage.delete('events');
+  expect((await latest()).latest).toBe(null);
 });

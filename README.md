@@ -7,7 +7,7 @@ Animated widgets for Kick streams, made for OBS Browser Sources. Use free text w
 ## Widgets
 
 - **Text** — your own text with live subscription counts. Plain text needs no login.
-- **Latest event** — one widget per channel. It shows the newest subscription or Kicks event; each new event burns the previous message away. Kicks gifts below 100 are ignored.
+- **Latest event** — shows the newest subscription or Kicks event. Choose which event types it watches and its own Kicks minimum (default 100); each new event burns the previous message away.
 
 Both support effects, fonts, colors, optional animated backgrounds, and reduced motion.
 
@@ -38,6 +38,8 @@ Counts start when the channel is connected. Events missed before that, or during
 ## Latest event wording
 
 Set the sentence for each event type under **Event wording**. Each field accepts `{name}`, `{amount}`, and `{months}`; blank uses the English default. For example, `{name} regaló {amount} subs`. Plural wording is literal, so use `{amount} sub(s)` if you want to avoid choosing a form.
+
+Under **Show events for**, choose which event types the widget watches. **Minimum Kicks gift** sets the Kicks threshold for that widget. Different event URLs can use different filters.
 
 Text and event widgets are independent: their settings and URLs don't affect each other. Older URLs containing `<last_event>`, `<last_name>`, `<last_amount>`, or `<last_months>` still render, but the builder no longer offers those placeholders.
 
@@ -76,4 +78,4 @@ For GitHub Actions deploys, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_I
 
 ## Data
 
-The service stores connected channel IDs, slugs, and connection times; subscription event timestamps and quantities; and one latest event per channel, including its public Kick username, for up to 24 hours. Kick access tokens are never stored. Browser counts cache for up to 60 seconds during failures.
+The service stores connected channel IDs, slugs, and connection times; subscription event timestamps and quantities; and up to 50 recent events per channel, including public Kick usernames, used for up to 24 hours. Kick access tokens are never stored. Browser counts cache for up to 60 seconds during failures.

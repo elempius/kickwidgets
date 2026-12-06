@@ -1,6 +1,7 @@
 import {
   BACKGROUNDS,
   DEFAULT_COLOR,
+  DEFAULT_MIN_KICKS,
   DEFAULT_TEXT,
   EVENT_TEXT,
   EVENT_TYPES,
@@ -10,6 +11,7 @@ import {
   emptyMessages,
   type Background,
   type Effect,
+  type EventType,
   type FontPreset,
   type Speed,
   type WidgetSettings,
@@ -51,6 +53,17 @@ export function parseWidgetSettings(params: URLSearchParams): WidgetSettings {
   for (const key of EVENT_TYPES) {
     messages[key] = cleanText(params.get(`${key}msg`));
   }
+  const selected = (params.get('events') || '')
+    .split(',')
+    .map(value => value.trim())
+    .filter((value): value is EventType => EVENT_TYPES.includes(value as EventType));
+  const legacy = params.get('event');
+  const events = selected.length
+    ? EVENT_TYPES.filter(type => selected.includes(type))
+    : legacy && EVENT_TYPES.includes(legacy as EventType)
+      ? [legacy as EventType]
+      : [...EVENT_TYPES];
+  const kicksMin = Number(params.get('kicksmin'));
   const font = (params.get('font') || 'grotesk').slice(0, 130);
   return {
     channel: params.get('channel') || '',
@@ -64,6 +77,8 @@ export function parseWidgetSettings(params: URLSearchParams): WidgetSettings {
     bump: params.get('bump') === '1',
     font: font.startsWith('custom:') || FONT_PRESETS.includes(font as FontPreset) ? font : 'grotesk',
     kind,
+    events,
+    minKicks: Number.isSafeInteger(kicksMin) && kicksMin >= 1 ? kicksMin : DEFAULT_MIN_KICKS,
     messages,
     speed: SPEEDS.includes(rate as Speed) ? (rate as Speed) : 1,
   };
@@ -82,6 +97,12 @@ export function widgetSearchParams(settings: WidgetSettings): URLSearchParams {
   if (settings.speed !== 1) params.set('speed', String(settings.speed));
   if (settings.smallFirst) params.set('small', '1');
   if (settings.bump) params.set('bump', '1');
+  if (settings.kind === 'event' && settings.events.length < EVENT_TYPES.length) {
+    params.set('events', settings.events.join(','));
+  }
+  if (settings.kind === 'event' && settings.events.includes('kicks') && settings.minKicks !== DEFAULT_MIN_KICKS) {
+    params.set('kicksmin', String(settings.minKicks));
+  }
   if (settings.font !== 'grotesk' && settings.font !== 'custom:') params.set('font', settings.font);
   for (const key of EVENT_TYPES) {
     const message = settings.messages[key].trim();

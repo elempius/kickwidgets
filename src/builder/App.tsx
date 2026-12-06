@@ -1,12 +1,13 @@
-import { Code2, ExternalLink, Play, RotateCw } from 'lucide-preact';
+import { ArrowRight, Check, Copy, ExternalLink, Grid2x2, Moon, RotateCw, Sun } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createLiveValues, type LiveDetails, type LiveState, type LiveSubscription } from '../browser/live-values';
-import { applyTheme, bumpWidget } from '../browser/render-widget';
+import { applyTheme } from '../browser/render-widget';
 import { isChannelSlug, isHexColor, parseWidgetSettings } from '../shared/settings';
 import { emptyValues, usesCounts, usesLatest, usesLive, type LiveValues } from '../shared/tokens';
 import {
   BACKGROUNDS,
   EFFECTS,
+  EVENT_TYPES,
   EVENT_TEXT,
   type Background,
   type Effect,
@@ -37,6 +38,19 @@ const TOKEN_BUTTONS: [string, string][] = [
   ['<subs_today>', 'Today'],
   ['<subs_stream>', 'This stream'],
 ];
+
+const PREVIEW_BACKDROPS = [
+  { value: 'dark' as const, label: 'Dark preview', Icon: Moon },
+  { value: 'light' as const, label: 'Light preview', Icon: Sun },
+  { value: 'checker' as const, label: 'Checker preview', Icon: Grid2x2 },
+];
+
+const EVENT_LABELS: Record<EventType, string> = {
+  new: 'New subscribers',
+  renewal: 'Renewals',
+  gifts: 'Gifted subscriptions',
+  kicks: 'Kicks gifts',
+};
 
 const MESSAGE_FIELDS: [EventType, string, string][] = [
   ['new', 'New subscriber', '{name} subscribed'],
@@ -123,6 +137,7 @@ export function App() {
   const wantsLive = usesLive(draft.text);
   const wantsLatest = usesLatest(draft.text);
   const messagesJson = JSON.stringify(draft.messages);
+  const filtersJson = draft.kind === 'event' ? JSON.stringify({ types: draft.events, minKicks: draft.minKicks }) : '';
 
   useEffect(() => {
     if (!live.current) {
@@ -131,12 +146,14 @@ export function App() {
       });
     }
     const subscription = live.current;
-    if (!channel || !wantsLive) {
+    const validFilters = draft.kind !== 'event' || (draft.events.length > 0 && (!draft.events.includes('kicks') || draft.minKicks >= 1));
+    if (!channel || !wantsLive || !validFilters) {
       subscription.set('', false);
       lastPreviewChannel.current = channel || null;
       return;
     }
-    const start = (): void => subscription.set(channel, true, wantsLatest, draft.messages);
+    const filters = draft.kind === 'event' ? { types: draft.events, minKicks: draft.minKicks } : undefined;
+    const start = (): void => subscription.set(channel, true, wantsLatest, draft.messages, filters);
     if (lastPreviewChannel.current === channel) {
       start();
       return;
@@ -145,7 +162,7 @@ export function App() {
     setPreview(previous => ({ ...previous, state: 'loading' }));
     const timer = setTimeout(start, 400);
     return () => clearTimeout(timer);
-  }, [channel, wantsLive, wantsLatest, messagesJson]);
+  }, [channel, wantsLive, wantsLatest, messagesJson, filtersJson]);
 
   const status = ((): string => {
     if (!wantsLive || session === null) return '';
@@ -167,17 +184,26 @@ export function App() {
       ? 'Enter a valid text color.'
       : draft.background !== 'none' && draft.backgroundColor && !isHexColor(draft.backgroundColor)
         ? 'Enter a valid background color.'
-        : usesLive(draft.text) && session === null
-          ? 'Checking your Kick connection…'
-          : usesLive(draft.text) && !isChannelSlug(channel)
-            ? 'Log in with Kick to generate a live URL.'
-            : 'Adjust the settings to generate a URL.';
+        : draft.kind === 'event' && draft.events.length === 0
+          ? 'Select at least one event type.'
+          : draft.kind === 'event' && draft.events.includes('kicks') && draft.minKicks < 1
+            ? 'Enter a Kicks minimum of 1 or more.'
+            : usesLive(draft.text) && session === null
+              ? 'Checking your Kick connection…'
+              : usesLive(draft.text) && !isChannelSlug(channel)
+                ? 'Log in with Kick to generate a live URL.'
+                : 'Adjust the settings to generate a URL.';
   useEffect(() => {
     setCopied(false);
   }, [url]);
   const fontChoice = draft.font.startsWith('custom:') ? 'custom' : draft.font;
   const customFont = draft.font.startsWith('custom:') ? draft.font.slice(7) : '';
   const connectHref = `/auth/connect?color=${encodeURIComponent(isHexColor(draft.color) ? draft.color : '39ff14')}`;
+
+  const toggleEventType = (type: EventType, checked: boolean): void => {
+    const selected = checked ? [...draft.events, type] : draft.events.filter(value => value !== type);
+    update({ events: EVENT_TYPES.filter(value => selected.includes(value)) });
+  };
 
   const insertToken = (token: string): void => {
     const element = textarea.current;
@@ -243,9 +269,15 @@ export function App() {
       <header class="page-header">
         <h1>KickWidgets</h1>
         <div class="header-actions">
-          <a class="action github" href="https://github.com/elempius/kickwidgets" target="_blank" rel="noreferrer">
-            <Code2 size={16} aria-hidden="true" />
-            GitHub
+          <a
+            class="icon-button"
+            href="https://github.com/elempius/kickwidgets"
+            aria-label="KickWidgets on GitHub"
+            title="KickWidgets on GitHub"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <GitHubMark />
           </a>
           <AccountControls
             channel={session?.channel ?? null}
@@ -262,8 +294,8 @@ export function App() {
 
       <details class="import-widget">
         <summary>Edit an existing widget</summary>
-        <label for="existing-url">
-          Existing OBS Browser Source URL
+        <label for="existing-url">Existing OBS Browser Source URL</label>
+        <div class="url-row">
           <input
             id="existing-url"
             type="url"
@@ -274,10 +306,17 @@ export function App() {
             value={existingUrl}
             onInput={event => setExistingUrl(event.currentTarget.value)}
           />
-        </label>
-        <button id="load-widget" class="action" type="button" onClick={() => loadWidget()}>
-          Load widget
-        </button>
+          <button
+            id="load-widget"
+            class="icon-button"
+            type="button"
+            aria-label="Load widget"
+            title="Load widget"
+            onClick={() => loadWidget()}
+          >
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+        </div>
       </details>
 
       <div class="tabs" role="tablist" aria-label="Widget type">
@@ -308,7 +347,7 @@ export function App() {
 
               <fieldset class="tokens" aria-label="Insert subscription value">
                 {TOKEN_BUTTONS.map(([token, label]) => (
-                  <button class="action" type="button" onClick={() => insertToken(token)}>
+                  <button class="token" type="button" onClick={() => insertToken(token)}>
                     {label}
                   </button>
                 ))}
@@ -421,6 +460,42 @@ export function App() {
             </fieldset>
           )}
 
+          {tab === 'event' && (
+            <>
+              <fieldset class="option-grid">
+                <legend>Show events for</legend>
+                {EVENT_TYPES.map(type => (
+                  <label class="option">
+                    <input
+                      type="checkbox"
+                      checked={draft.events.includes(type)}
+                      onInput={event => toggleEventType(type, event.currentTarget.checked)}
+                    />
+                    {EVENT_LABELS[type]}
+                  </label>
+                ))}
+              </fieldset>
+              {draft.events.includes('kicks') && (
+                <label for="kicks-min">
+                  Minimum Kicks gift
+                  <input
+                    id="kicks-min"
+                    type="number"
+                    min="1"
+                    max="1000000"
+                    step="1"
+                    inputMode="numeric"
+                    value={draft.minKicks || ''}
+                    onInput={event => {
+                      const value = Number(event.currentTarget.value);
+                      update({ minKicks: Number.isSafeInteger(value) && value >= 1 ? value : 0 });
+                    }}
+                  />
+                </label>
+              )}
+            </>
+          )}
+
           <ColorField prefix="" label="Text color" value={draft.color} onChange={color => update({ color })} />
 
           <label for="background">
@@ -462,30 +537,20 @@ export function App() {
           <article class="preview-panel">
             <div class="preview-header">
               <h2>Preview</h2>
-              <div class="preview-controls">
-                {tab === 'text' && (
+              <fieldset class="preview-backdrop" aria-label="Preview background">
+                {PREVIEW_BACKDROPS.map(({ value, label, Icon }) => (
                   <button
-                    id="preview-bump"
-                    class="bump-preview"
+                    key={value}
                     type="button"
-                    aria-label="Preview bump"
-                    title="Preview bump"
-                    onClick={() => {
-                      if (stage.current) bumpWidget(stage.current);
-                    }}
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={previewBackdrop === value}
+                    onClick={() => setPreviewBackdrop(value)}
                   >
-                    <Play size={11} aria-hidden="true" />
-                    Bump
+                    <Icon size={15} aria-hidden="true" />
                   </button>
-                )}
-                <fieldset class="preview-backdrop" aria-label="Preview background">
-                  {(['dark', 'light', 'checker'] as const).map(value => (
-                    <button type="button" aria-pressed={previewBackdrop === value} onClick={() => setPreviewBackdrop(value)}>
-                      {value === 'checker' ? 'Checker' : value[0].toUpperCase() + value.slice(1)}
-                    </button>
-                  ))}
-                </fieldset>
-              </div>
+                ))}
+              </fieldset>
             </div>
             <div class="preview-shell" data-preview={previewBackdrop}>
               <WidgetPreview
@@ -504,8 +569,8 @@ export function App() {
             </p>
           </article>
 
-          <label for="url">
-            OBS Browser Source URL
+          <label for="url">OBS Browser Source URL</label>
+          <div class="url-row">
             <input
               id="url"
               ref={urlOutput}
@@ -514,21 +579,26 @@ export function App() {
               placeholder="Your widget URL appears here"
               aria-describedby={urlHint ? 'url-hint' : undefined}
             />
-          </label>
-          <p id="url-hint" class="hint" hidden={!urlHint}>
-            {urlHint}
-          </p>
-          <div class="actions">
-            <button class="action" id="copy" type="button" disabled={!url} onClick={() => void copy()}>
-              {copied ? 'Copied' : 'Copy URL'}
+            <button
+              class="icon-button"
+              id="copy"
+              type="button"
+              disabled={!url}
+              aria-label={copied ? 'Copied' : 'Copy URL'}
+              title={copied ? 'Copied' : 'Copy URL'}
+              onClick={() => void copy()}
+            >
+              {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
             </button>
             {url ? (
-              <a class="action" href={url} target="_blank" rel="noreferrer">
-                <ExternalLink size={14} aria-hidden="true" />
-                Open preview
+              <a class="icon-button" href={url} target="_blank" rel="noreferrer" aria-label="Open preview" title="Open preview">
+                <ExternalLink size={18} aria-hidden="true" />
               </a>
             ) : null}
           </div>
+          <p id="url-hint" class="hint" hidden={!urlHint}>
+            {urlHint}
+          </p>
           <section id="recent-widgets" class="recent-widgets" hidden={!recent.length}>
             <h3>Recent widgets</h3>
             <ul id="recent-list">
@@ -558,6 +628,14 @@ export function App() {
       <Faq kind={tab} />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </main>
+  );
+}
+
+function GitHubMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+    </svg>
   );
 }
 
